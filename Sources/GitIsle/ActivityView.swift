@@ -956,17 +956,34 @@ private struct BoardColumnHeader: View {
     .accessibilityLabel(label)
   }
 
-  /// The repositories that didn't fit; hovering lists them.
+  /// The repositories that didn't fit. Hovering opens a list of them, in the island's own
+  /// dropdown (the system tooltip doesn't show in the island's panel); a row opens that
+  /// repository's pull requests on GitHub.
   private func more(_ hidden: [String], repositories: [String: [PullRequest]]) -> some View {
-    let lines = hidden.map { "\($0) · \(repositories[$0]?.count ?? 0)" }
-    return Text("+\(hidden.count)")
-      .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-      .foregroundStyle(.white.opacity(0.6))
-      .padding(.horizontal, 6).padding(.vertical, 3)
-      .background(Capsule().fill(.white.opacity(0.08)))
-      .fixedSize()
-      .help(lines.joined(separator: "\n"))
-      .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
+    DropdownButton(id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true) {
+      [
+        Dropdown.Section(
+          id: "repos", title: nil,
+          items: hidden.map { repo in
+            Dropdown.Item(
+              id: repo, title: "\(repo) · \(repositories[repo]?.count ?? 0)", glyph: .repo
+            ) {
+              if let url = URL(string: "https://github.com/\(repo)/pulls") {
+                NSWorkspace.shared.open(url)
+              }
+            }
+          })
+      ]
+    } label: {
+      Text("+\(hidden.count)")
+        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+        .foregroundStyle(.white.opacity(0.6))
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(Capsule().fill(.white.opacity(0.08)))
+        .contentShape(Capsule())
+    }
+    .fixedSize()
+    .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
   }
 }
 
