@@ -812,11 +812,8 @@ private struct BoardView: View {
         // Even one card from each of these piles fills a tall column.
         let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
         MeasuredColumn(fixedHeight: fixedHeight) {
-          column(
-            section, piles: visible, hidden: piles.count - visible.count,
-            emptyHeight: emptyHeight
-          )
-          .padding(.top, 10).padding(.bottom, 4)
+          column(section, piles: visible, hidden: piles.count - visible.count)
+            .padding(.top, 10).padding(.bottom, 4)
         } onHeight: { height in
           var next = heights
           next[section.group] = height
@@ -832,16 +829,6 @@ private struct BoardView: View {
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
-  /// An empty column's placeholder fills the column down to the tallest column with PRs, so
-  /// it sits in the middle of the board. Only columns with PRs count, so the placeholder
-  /// never sizes itself.
-  private var emptyHeight: CGFloat {
-    let filled = Set(store.sections.filter { !$0.pullRequests.isEmpty }.map(\.group))
-    let tallest = heights.filter { filled.contains($0.key) }.values.max() ?? 0
-    // The header, its spacing, and the column's padding sit above and below the placeholder.
-    return max(140, tallest - 46)
-  }
-
   /// The tallest visible column sets the island height. Before GitHub answers there are no
   /// columns, so this must not overwrite the height with zero.
   private func report(_ heights: [PRGroup: CGFloat]) {
@@ -851,14 +838,13 @@ private struct BoardView: View {
   }
 
   private func column(
-    _ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int, emptyHeight: CGFloat
+    _ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int
   ) -> some View {
     LazyVStack(alignment: .leading, spacing: 8) {
       BoardColumnHeader(section: section)
         .padding(.horizontal, 4).padding(.top, 4)
       if piles.isEmpty {
         EmptyBoardColumn(group: section.group)
-          .frame(height: emptyHeight)
           .transition(.opacity)
       }
       ForEach(piles, id: \.first?.id) { pile in
@@ -880,8 +866,8 @@ private struct BoardView: View {
   }
 }
 
-/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line, in
-/// the middle of the column.
+/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line, near
+/// the top of the column where the first card would be.
 private struct EmptyBoardColumn: View {
   let group: PRGroup
 
@@ -893,7 +879,8 @@ private struct EmptyBoardColumn: View {
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.white.opacity(0.3))
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .frame(maxWidth: .infinity)
+    .padding(.top, 28).padding(.bottom, 20)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("No \(group.label.lowercased()) pull requests")
   }
