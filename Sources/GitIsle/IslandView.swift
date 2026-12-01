@@ -247,46 +247,39 @@ private struct CompactBar: View {
 
   @ViewBuilder private var trailing: some View {
     if let pr = store.livePullRequest {
-      HStack(spacing: 8) {
-        LivePreviewButton(store: store, pr: pr)
-        liveChecks(pr)
+      Group {
+        if pr.isMerging {
+          HStack(spacing: 6) {
+            // The merge queue's checks, as the ring shows the PR's own while they run.
+            if let queue = pr.queueChecks {
+              CheckRing(summary: queue, size: 14, lineWidth: 2.2)
+                .checksControl(pr, queue: true, liveBar: true)
+            }
+            if let since = pr.mergingSince {
+              // How long the PR has been merging; the system updates the timer without polling.
+              Text(since, style: .timer)
+                .foregroundStyle(Palette.merging)
+                .multilineTextAlignment(.trailing)
+                .fixedSize()
+            } else if let queue = pr.queueChecks {
+              Text(verbatim: "\(queue.passed)/\(queue.total)").foregroundStyle(.white.opacity(0.6))
+            }
+          }
+        } else if let summary = pr.checkSummary {
+          HStack(spacing: 6) {
+            CheckRing(summary: summary, size: 14, lineWidth: 2.2)
+              .checksControl(pr, queue: false, liveBar: true)
+            Text(verbatim: "\(summary.passed)/\(summary.total)")
+              .foregroundStyle(.white.opacity(0.6))
+              .contentTransition(.numericText(value: Double(summary.passed)))
+          }
+        } else {
+          // Checks have started but GitHub hasn't counted them yet.
+          GlyphView(glyph: .clock, size: 14).foregroundStyle(Palette.merging)
+        }
       }
       .id(pr.id)
       .transition(.liveTurn)
-    }
-  }
-
-  @ViewBuilder private func liveChecks(_ pr: PullRequest) -> some View {
-    Group {
-      if pr.isMerging {
-        HStack(spacing: 6) {
-          // The merge queue's checks, as the ring shows the PR's own while they run.
-          if let queue = pr.queueChecks {
-            CheckRing(summary: queue, size: 14, lineWidth: 2.2)
-              .checksControl(pr, queue: true, liveBar: true)
-          }
-          if let since = pr.mergingSince {
-            // How long the PR has been merging; the system updates the timer without polling.
-            Text(since, style: .timer)
-              .foregroundStyle(Palette.merging)
-              .multilineTextAlignment(.trailing)
-              .fixedSize()
-          } else if let queue = pr.queueChecks {
-            Text(verbatim: "\(queue.passed)/\(queue.total)").foregroundStyle(.white.opacity(0.6))
-          }
-        }
-      } else if let summary = pr.checkSummary {
-        HStack(spacing: 6) {
-          CheckRing(summary: summary, size: 14, lineWidth: 2.2)
-            .checksControl(pr, queue: false, liveBar: true)
-          Text(verbatim: "\(summary.passed)/\(summary.total)")
-            .foregroundStyle(.white.opacity(0.6))
-            .contentTransition(.numericText(value: Double(summary.passed)))
-        }
-      } else {
-        // Checks have started but GitHub hasn't counted them yet.
-        GlyphView(glyph: .clock, size: 14).foregroundStyle(Palette.merging)
-      }
     }
   }
 
@@ -1209,58 +1202,6 @@ private struct AnchorView: NSViewRepresentable {
   }
 
   func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
-}
-
-/// The live PR's preview deploy, beside its checks: blue ready, amber building, red failed.
-/// One ready preview opens on click; several open the PR's page, whose footer lists them.
-/// The live bar sits outside the open island's dropdown layer, so it can't use a dropdown.
-private struct LivePreviewButton: View {
-  let store: IslandStore
-  let pr: PullRequest
-  @State private var hovered = false
-
-  var body: some View {
-    let ready = pr.readyPreviews
-    if ready.count == 1, let preview = ready.first, let url = preview.url {
-      Button {
-        NSWorkspace.shared.open(url)
-      } label: {
-        globe(Palette.update)
-      }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .help("Open the \(preview.name) preview")
-      .accessibilityLabel("Open the \(preview.name) preview")
-    } else if ready.count > 1 {
-      Button {
-        withAnimation(Motion.snappy) {
-          store.expanded = true
-          store.openDetails(pr)
-        }
-      } label: {
-        globe(Palette.update, count: ready.count)
-      }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .help("Open a preview")
-      .accessibilityLabel("Open a preview")
-    } else if pr.previews?.contains(where: { $0.state == .building }) == true {
-      globe(Palette.merging).help("A preview is deploying")
-    } else if pr.previews?.contains(where: { $0.state == .failed }) == true {
-      globe(Palette.failed).help("A preview failed to deploy")
-    }
-  }
-
-  private func globe(_ color: Color, count: Int? = nil) -> some View {
-    HStack(spacing: 2) {
-      GlyphView(glyph: .globe, size: 14)
-      if let count { Text(verbatim: "\(count)").font(.system(size: 11, weight: .semibold)) }
-    }
-    .foregroundStyle(color.opacity(hovered ? 1 : 0.85))
-    // A bigger target than the glyph, so it's easy to hit beside the checks.
-    .frame(minWidth: 22, minHeight: 22)
-    .contentShape(Rectangle())
-  }
 }
 
 /// Opens the PR's preview deploy. A dot shows its state: green ready, amber building, red
