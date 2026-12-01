@@ -169,7 +169,7 @@ private struct ActivityFilters: Equatable {
 private struct Notice: View {
   let text: String
   var body: some View {
-    Text(text).font(.system(size: 11)).foregroundStyle(Palette.attention)
+    Text(text).font(.system(size: 12)).foregroundStyle(Palette.attention)
       .textSelection(.enabled)
       .padding(10).frame(maxWidth: .infinity, alignment: .leading)
       .background(RoundedRectangle(cornerRadius: 10).fill(Palette.attention.opacity(0.1)))
@@ -230,10 +230,10 @@ private struct MorePRsRow: View {
           if loading {
             ProgressView().controlSize(.mini)
           } else {
-            GlyphView(glyph: .chevronDown, size: 9)
+            GlyphView(glyph: .chevronDown, size: 10)
           }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 12, weight: .medium))
         .foregroundStyle(.white.opacity(hovered ? 0.95 : 0.7))
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
@@ -246,7 +246,7 @@ private struct MorePRsRow: View {
       .disabled(!hasHiddenPRs && store.githubRefreshing)
       .hint("Load more PRs")
       if !hasHiddenPRs, let error = store.morePRsError {
-        Text(error).font(.system(size: 11)).foregroundStyle(Palette.attention)
+        Text(error).font(.system(size: 12)).foregroundStyle(Palette.attention)
           .lineLimit(2)
       }
     }
@@ -276,18 +276,18 @@ private struct RepositoryHeader: View {
         ForEach(PRGroup.boardOrder, id: \.self) { group in
           if let item = section.counts.first(where: { $0.group == group }) {
             HStack(spacing: 4) {
-              GlyphView(glyph: group.glyph, size: 11)
+              GlyphView(glyph: group.glyph, size: 12)
               Text("\(item.count)").monospacedDigit()
                 .contentTransition(.numericText(value: Double(item.count)))
             }
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(group.color)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(Capsule().fill(group.color.opacity(0.13)))
             .hint("\(item.count) \(group.label.lowercased())")
           }
         }
-        GlyphView(glyph: .chevronDown, size: 12).foregroundStyle(.white.opacity(0.45))
+        GlyphView(glyph: .chevronDown, size: 13).foregroundStyle(.white.opacity(0.45))
           .rotationEffect(.degrees(collapsed ? -90 : 0))
           .padding(.leading, 2)
       }
@@ -337,9 +337,9 @@ struct StateFilterBar: View {
         Button {
           store.stateFilter = []
         } label: {
-          Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+          Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
             .foregroundStyle(.white.opacity(0.6))
-            .frame(width: 20, height: 20)
+            .frame(width: 24, height: 24)
             .background(Circle().fill(.white.opacity(0.08)))
             .contentShape(Circle())
         }
@@ -366,7 +366,7 @@ private struct ActivitySearchField: View {
         focus.beginEditing()
       } label: {
         Image(systemName: "magnifyingglass")
-          .font(.system(size: 11, weight: .medium))
+          .font(.system(size: 12, weight: .medium))
       }
       .buttonStyle(.plain)
       .accessibilityHidden(true)
@@ -377,14 +377,14 @@ private struct ActivitySearchField: View {
           query = ""
         } label: {
           Image(systemName: "xmark.circle.fill")
-            .font(.system(size: 10))
+            .font(.system(size: 11))
             .frame(width: 12, height: 12)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Clear search")
       }
     }
-    .font(.system(size: 11, weight: .medium))
+    .font(.system(size: 12, weight: .medium))
     .foregroundStyle(.white.opacity(0.6))
     .padding(.horizontal, 10)
     .frame(width: 130, height: 24)
@@ -521,15 +521,15 @@ private struct StateChip: View {
     let capsule = Capsule(style: .circular)
     Button(action: action) {
       HStack(spacing: 5) {
-        GlyphView(glyph: group.glyph, size: 11)
+        GlyphView(glyph: group.glyph, size: 12)
         Text(group.label).lineLimit(1).fixedSize()
         Text(capped ? "\(count)+" : "\(count)").monospacedDigit().opacity(0.7)
           .lineLimit(1).fixedSize()
           .contentTransition(.numericText(value: Double(count)))
       }
-      .font(.system(size: 11, weight: .semibold))
+      .font(.system(size: 12, weight: .semibold))
       .foregroundStyle(group.color)
-      .padding(.horizontal, 8).padding(.vertical, 4)
+      .padding(.horizontal, 10).padding(.vertical, 5)
       // Selection is a fill, like the date and layout controls beside it: tinted when
       // selected, none when not, and a faint tint on hover.
       .background(
@@ -699,11 +699,11 @@ struct PRRow: View {
             Text("·")
             Text(Format.age(pr.mergedAt ?? pr.updatedAt))
           }
-          .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+          .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
         }
         Spacer(minLength: 8)
         if let position = pr.queuePosition, pr.state == "OPEN" {
-          Text(verbatim: "#\(position) in queue").font(.system(size: 10, weight: .medium))
+          Text(verbatim: "#\(position) in queue").font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(Palette.merging)
             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -746,7 +746,7 @@ struct PRNumber: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      GlyphView(glyph: .github, size: 10.5)
+      GlyphView(glyph: .github, size: 11.5)
       Text(verbatim: "#\(number)").monospacedDigit()
     }
     .foregroundStyle(.white.opacity(link ? 0.9 : 0.45))
@@ -886,7 +886,7 @@ private struct EmptyBoardColumn: View {
       GlyphView(glyph: group.glyph, size: 22)
         .foregroundStyle(group.color.opacity(0.45))
       Text("No \(group.label.lowercased()) PRs")
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 12, weight: .medium))
         .foregroundStyle(.white.opacity(0.3))
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -908,9 +908,9 @@ private struct BoardColumnHeader: View {
     }
     HStack(spacing: 6) {
       HStack(spacing: 6) {
-        GlyphView(glyph: section.group.glyph, size: 12).foregroundStyle(section.group.color)
-        Text(section.group.label).font(.system(size: 11.5, weight: .semibold))
-        Text("\(section.pullRequests.count)").font(.system(size: 11, weight: .semibold))
+        GlyphView(glyph: section.group.glyph, size: 13).foregroundStyle(section.group.color)
+        Text(section.group.label).font(.system(size: 12.5, weight: .semibold))
+        Text("\(section.pullRequests.count)").font(.system(size: 12, weight: .semibold))
           .monospacedDigit().foregroundStyle(.white.opacity(0.35))
       }
       .fixedSize(horizontal: true, vertical: false)
@@ -971,9 +971,9 @@ private struct BoardColumnHeader: View {
       Text(name).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
       Text("\(count)").monospacedDigit()
     }
-    .font(.system(size: 10, weight: .semibold))
+    .font(.system(size: 11, weight: .semibold))
     .foregroundStyle(.white.opacity(0.6))
-    .padding(.horizontal, 5).padding(.vertical, 3)
+    .padding(.horizontal, 6).padding(.vertical, 4)
     .background(Capsule().fill(.white.opacity(0.08)))
     .fixedSize()
     .accessibilityElement(children: .ignore)
@@ -983,9 +983,9 @@ private struct BoardColumnHeader: View {
   /// How many repositories didn't fit; the column's dropdown lists them all.
   private func more(_ hidden: Int, open: Bool) -> some View {
     Text("+\(hidden)")
-      .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+      .font(.system(size: 11, weight: .semibold)).monospacedDigit()
       .foregroundStyle(.white.opacity(open ? 0.9 : 0.6))
-      .padding(.horizontal, 6).padding(.vertical, 3)
+      .padding(.horizontal, 7).padding(.vertical, 4)
       .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
       .fixedSize()
   }
@@ -1028,7 +1028,7 @@ private struct PRCard: View {
           PRNumber(number: pr.number, link: numberHovered)
           if pile == nil { StackLabel(link: stacks[pr.id]) }
         }
-        .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+        .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
         Text(pr.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
           .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -1038,7 +1038,7 @@ private struct PRCard: View {
           if pr.state == "OPEN" { PreviewChip(pr: pr) }
           if pr.state == "OPEN" { CheckBadge(pr: pr) }
         }
-        .font(.system(size: 10.5, weight: .medium))
+        .font(.system(size: 11.5, weight: .medium))
       }
       .padding(10)
       .background(
@@ -1143,7 +1143,7 @@ private struct StackIcon: View {
       .foregroundStyle(StackCount.color(pile))
       // On the stack's lower corner in grey, outlined in black so it reads over any colour.
       .overlay(alignment: .bottomTrailing) {
-        Text("\(pile.count)").font(.system(size: 10, weight: .medium)).monospacedDigit()
+        Text("\(pile.count)").font(.system(size: 11, weight: .medium)).monospacedDigit()
           .foregroundStyle(Color(white: 0.6))
           .shadow(color: .black, radius: 0, x: 1, y: 0).shadow(
             color: .black, radius: 0, x: -1, y: 0
@@ -1167,7 +1167,7 @@ private struct FoldStack: View {
     Button(action: action) {
       HStack(spacing: 5) {
         StackCount(pile: pile)
-        Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold))
+        Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold))
           .foregroundStyle(.white.opacity(0.4))
         Spacer(minLength: 0)
       }
@@ -1186,7 +1186,7 @@ private struct StackCount: View {
   var body: some View {
     // The icon sits inside the text, on the same baseline as the number beside it.
     Text("\(Image(systemName: "square.stack.3d.up")) \(pile.count)").monospacedDigit()
-      .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Self.color(pile))
+      .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Self.color(pile))
       .hint("Stack of \(pile.count)")
   }
 

@@ -239,7 +239,7 @@ private struct CompactBar: View {
       .transition(.liveTurn)
       if store.livePullRequests.count > 1 {
         Text(verbatim: "\(store.liveIndex + 1)/\(store.livePullRequests.count)")
-          .font(.system(size: 11, weight: .semibold))
+          .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(.white.opacity(0.45))
           .contentTransition(.numericText(value: Double(store.liveIndex)))
       }
@@ -288,9 +288,9 @@ private struct CompactBar: View {
     Button {
       store.stepLive(offset)
     } label: {
-      Image(systemName: symbol).font(.system(size: 9, weight: .bold))
+      Image(systemName: symbol).font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white.opacity(0.6))
-        .frame(width: 14, height: 18).contentShape(Rectangle())
+        .frame(width: 22, height: 26).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(offset < 0 ? "Previous live pull request" : "Next live pull request")
@@ -327,7 +327,7 @@ private struct EventBanner: View {
         VStack(alignment: .leading, spacing: 2) {
           HStack(spacing: 6) {
             Text(title).font(.system(size: 13, weight: .semibold))
-            Text(event.reference).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+            Text(event.reference).font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
           }
           Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
         }
@@ -448,13 +448,13 @@ private struct RowBanner: View {
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
               Text(title).font(.system(size: 13, weight: .semibold))
-              Text(event.reference).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+              Text(event.reference).font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
             }
             Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
           }
           .lineLimit(1)
           Spacer(minLength: 6)
-          Text(action).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+          Text(action).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(color.opacity(0.15)))
         }
@@ -536,7 +536,7 @@ private struct DismissButton: View {
       HStack(spacing: 5) {
         Image(systemName: "xmark").font(.system(size: clears ? 9 : 10, weight: .bold))
         if clears {
-          Text(verbatim: "Clear all \(count)").font(.system(size: 11, weight: .semibold))
+          Text(verbatim: "Clear all \(count)").font(.system(size: 12, weight: .semibold))
             .monospacedDigit()
             .fixedSize()
             .transition(.opacity)
@@ -579,7 +579,7 @@ private struct ActivityInbox: View {
         .overlay(alignment: .topTrailing) {
           if items.count > 1 {
             Text(verbatim: "\(items.count)")
-              .font(.system(size: 9.5, weight: .bold)).monospacedDigit()
+              .font(.system(size: 10.5, weight: .bold)).monospacedDigit()
               .foregroundStyle(.white.opacity(0.9))
               .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
               .background(Capsule().fill(Color(white: 0.3)))
@@ -639,7 +639,7 @@ private struct ActivityInbox: View {
           HStack(spacing: 6) {
             Text(event.kind.eventTitle).font(.system(size: 13, weight: .semibold))
               .foregroundStyle(.white.opacity(0.85))
-            Text(event.reference).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+            Text(event.reference).font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
           }
           Text(event.detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
         }
@@ -899,7 +899,7 @@ private struct ExpandedIsland: View {
         Task { await store.refreshGitHub() }
       }
       .disabled(refreshing || store.isDemo)
-      status.font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+      status.font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
       Spacer()
       FooterButton(glyph: .gear, label: "GitIsle settings") {
         withAnimation(Motion.snappy) { store.showingSettings.toggle() }
@@ -954,13 +954,13 @@ private struct RepositoryButton: View {
           Text(verbatim: selected.split(separator: "/").last.map(String.init) ?? selected)
             .lineLimit(1).frame(maxWidth: 110, alignment: .leading)
         } else {
-          GlyphView(glyph: .repo, size: 12)
+          GlyphView(glyph: .repo, size: 13)
           Text(filter.isEmpty ? "All repos" : "\(filter.count) repos")
         }
-        GlyphView(glyph: .chevronDown, size: 10).foregroundStyle(.white.opacity(0.5))
+        GlyphView(glyph: .chevronDown, size: 11).foregroundStyle(.white.opacity(0.5))
           .rotationEffect(.degrees(store.repositoryPickerOpen ? 180 : 0))
       }
-      .font(.system(size: 11, weight: .medium))
+      .font(.system(size: 12, weight: .medium))
       .foregroundStyle(.white.opacity(filter.isEmpty ? 0.6 : 0.95))
       .padding(.horizontal, 10).padding(.vertical, 5)
       .background(
@@ -1066,7 +1066,7 @@ struct PickerRow<Label: View>: View {
         label
         Spacer(minLength: checkable ? 8 : 0)
         if checkable {
-          Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+          Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
             .opacity(selected ? 1 : 0)
         }
       }
@@ -1101,9 +1101,9 @@ private struct LayoutToggle: View {
         Button {
           withAnimation(Motion.morph) { layout = option }
         } label: {
-          GlyphView(glyph: glyph, size: 12)
+          GlyphView(glyph: glyph, size: 13)
             .foregroundStyle(.white.opacity(selected ? 1 : 0.5))
-            .frame(width: 28, height: 22)
+            .frame(width: 32, height: 26)
             .background {
               if selected {
                 Capsule().fill(.white.opacity(0.14))
@@ -1147,10 +1147,10 @@ struct FooterButton: View {
         } else if let glyph {
           GlyphView(glyph: glyph, size: 13)
         } else {
-          Image(systemName: systemImage).font(.system(size: 11, weight: .semibold))
+          Image(systemName: systemImage).font(.system(size: 12, weight: .semibold))
         }
       }
-      .frame(width: 26, height: 24)
+      .frame(width: 30, height: 28)
       .background(
         RoundedRectangle(cornerRadius: 6).fill(
           tint.map { $0.opacity(hovered ? 0.3 : 0.18) } ?? .white.opacity(hovered ? 0.08 : 0))
@@ -1235,7 +1235,7 @@ private struct PreviewButton: View {
           } label: {
             WhenOpen { open in
               GlyphView(glyph: .globe, size: 13)
-                .frame(width: 26, height: 24)
+                .frame(width: 30, height: 28)
                 .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.08 : 0)))
                 .contentShape(Rectangle())
             }
