@@ -2,6 +2,15 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.3.12](https://github.com/ppazosp/gitisle/compare/v0.3.11...v0.3.12) (2026-12-01)
+
+
+### Bug Fixes
+
+* bigger text and controls in the island ([#93](https://github.com/ppazosp/gitisle/issues/93)) ([b11f081](https://github.com/ppazosp/gitisle/commit/b11f081d552b22625ff831132c9a9eb9a728afd6))
+* hover labels in the island, clearer dropdowns and board columns, preview times ([#92](https://github.com/ppazosp/gitisle/issues/92)) ([f5ec315](https://github.com/ppazosp/gitisle/commit/f5ec315d0590cdfcf3ebcddee79daf8430d86cf9))
+* live PR preview in its checks popover, clearer board columns ([#88](https://github.com/ppazosp/gitisle/issues/88)) ([81045b9](https://github.com/ppazosp/gitisle/commit/81045b940ca51ce8a4f1b776392ea8e634daf7d7))
+
 ## [0.3.11](https://github.com/ppazosp/gitisle/compare/v0.3.10...v0.3.11) (2026-12-01)
 
 
