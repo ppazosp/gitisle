@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="112" alt="GitIsle logo: a palm island whose second palm branches off the trunk like a git branch">
+  <img src="docs/images/logo.png" width="112" alt="GitIsle logo: the MacBook notch as an island seen from above, ringed by sand and sea, with a pull request's check ring inside">
 </p>
 
 <h1 align="center">GitIsle</h1>
