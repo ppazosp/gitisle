@@ -68,6 +68,20 @@ struct Dropdown {
   }
 }
 
+extension EnvironmentValues {
+  /// The dropdown this control opens is open, so its label keeps its hover look, as a
+  /// selected control does.
+  @Entry var dropdownOpen = false
+}
+
+/// Builds a dropdown button's label knowing whether its dropdown is open.
+struct WhenOpen<Content: View>: View {
+  @Environment(\.dropdownOpen) private var open
+  @ViewBuilder let content: (Bool) -> Content
+
+  var body: some View { content(open) }
+}
+
 /// A control that opens a dropdown inside the island; a second click closes it.
 struct DropdownButton<Label: View>: View {
   let id: String
@@ -84,7 +98,7 @@ struct DropdownButton<Label: View>: View {
     Button {
       withAnimation(Motion.snappy) { store.dropdown = store.dropdown?.id == id ? nil : open() }
     } label: {
-      label
+      label.environment(\.dropdownOpen, store.dropdown?.id == id)
     }
     .buttonStyle(.plain)
     .onHover { if opensOnHover { hovered = $0 } }

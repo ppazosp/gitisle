@@ -1233,8 +1233,12 @@ private struct PreviewButton: View {
                 })
             ]
           } label: {
-            GlyphView(glyph: .globe, size: 13)
-              .frame(width: 26, height: 24).contentShape(Rectangle())
+            WhenOpen { open in
+              GlyphView(glyph: .globe, size: 13)
+                .frame(width: 26, height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.08 : 0)))
+                .contentShape(Rectangle())
+            }
           }
           .fixedSize()
           .foregroundStyle(.white.opacity(0.55))

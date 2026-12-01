@@ -511,16 +511,18 @@ private struct DisplayPicker: View {
             })
       ]
     } label: {
-      HStack(spacing: 6) {
-        Text(screens.first { $0.id == displayID }?.name ?? "Automatic").lineLimit(1)
-        Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold))
-          .foregroundStyle(.white.opacity(0.5))
+      WhenOpen { open in
+        HStack(spacing: 6) {
+          Text(screens.first { $0.id == displayID }?.name ?? "Automatic").lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold))
+            .foregroundStyle(.white.opacity(0.5))
+        }
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, 10)
+        .frame(maxWidth: 170, minHeight: 24)
+        .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
+        .contentShape(Capsule())
       }
-      .font(.system(size: 12, weight: .medium))
-      .padding(.horizontal, 10)
-      .frame(maxWidth: 170, minHeight: 24)
-      .background(Capsule().fill(.white.opacity(0.08)))
-      .contentShape(Capsule())
     }
     .fixedSize()
   }

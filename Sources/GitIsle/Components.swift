@@ -395,7 +395,7 @@ struct PreviewChip: View {
             })
         ]
       } label: {
-        globe(Palette.update, count: ready.count)
+        WhenOpen { open in globe(Palette.update, count: ready.count, lit: open) }
       }
       .fixedSize()
       .onHover { hovered = $0 }
@@ -410,11 +410,11 @@ struct PreviewChip: View {
 
   /// A globe in the preview's colour: blue ready, amber building, red failed; with a count
   /// when several projects deployed.
-  private func globe(_ color: Color, count: Int? = nil) -> some View {
+  private func globe(_ color: Color, count: Int? = nil, lit: Bool = false) -> some View {
     HStack(spacing: 3) {
       // The checks ring's size, so the two controls side by side match.
       GlyphView(glyph: .globe, size: 13)
-        .foregroundStyle(color.opacity(hovered ? 1 : 0.85))
+        .foregroundStyle(color.opacity(hovered || lit ? 1 : 0.85))
       if let count {
         // Grey and the same type as the checks' count beside it.
         Text("\(count)").font(.system(size: 10.5, weight: .medium)).monospacedDigit()

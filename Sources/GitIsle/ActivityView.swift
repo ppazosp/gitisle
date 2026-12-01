@@ -960,12 +960,14 @@ private struct BoardColumnHeader: View {
           })
       ]
     } label: {
-      Text("+\(hidden.count)")
-        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-        .foregroundStyle(.white.opacity(0.6))
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(Capsule().fill(.white.opacity(0.08)))
-        .contentShape(Capsule())
+      WhenOpen { open in
+        Text("+\(hidden.count)")
+          .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+          .foregroundStyle(.white.opacity(open ? 0.9 : 0.6))
+          .padding(.horizontal, 6).padding(.vertical, 3)
+          .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
+          .contentShape(Capsule())
+      }
     }
     .fixedSize()
     .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
