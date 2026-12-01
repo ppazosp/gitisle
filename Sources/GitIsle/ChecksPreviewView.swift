@@ -131,6 +131,13 @@ struct ChecksPopover: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
       }
+      // The live bar has no room for the PR's preview, so its checks carry it.
+      if preview.liveBar, !previews.isEmpty {
+        Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
+        ForEach(previews, id: \.name) { deploy in
+          PreviewLine(preview: deploy, title: previews.count == 1 ? "Preview" : deploy.name)
+        }
+      }
     }
     .padding(Dropdown.padding)
     .frame(width: Self.width, alignment: .leading)
@@ -142,6 +149,14 @@ struct ChecksPopover: View {
     .onHover { store.hoverChecksPreview($0) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(preview.queue ? "Merge queue checks" : "Checks")
+  }
+
+  /// The live PR's preview deploys, newest read first.
+  private var previews: [PreviewDeploy] {
+    guard let pr = store.livePullRequests.first(where: { $0.id == preview.prID }) else {
+      return []
+    }
+    return store.pullRequestDetails[pr.id]?.previews ?? pr.previews ?? []
   }
 
   private func header(_ checks: [Check]?) -> some View {
@@ -158,6 +173,59 @@ struct ChecksPopover: View {
     }
     .padding(.horizontal, 8)
     .frame(height: 22)
+  }
+}
+
+/// A preview deploy under the live bar's checks. The globe's colour gives its state, as on a
+/// PR's row: blue ready, amber building, red failed. A ready one opens on click.
+private struct PreviewLine: View {
+  let preview: PreviewDeploy
+  let title: String
+  @State private var hovered = false
+
+  var body: some View {
+    Button {
+      // Only a ready preview opens; one still building or failed shows its state instead.
+      if openable, let url = preview.url { NSWorkspace.shared.open(url) }
+    } label: {
+      HStack(spacing: 9) {
+        GlyphView(glyph: .globe, size: 12.5).foregroundStyle(color).frame(width: 14)
+        Text(title).font(.system(size: 12)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+        Spacer(minLength: 8)
+        if openable {
+          Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
+        }
+      }
+      .padding(.horizontal, 8)
+      .frame(height: CheckLine.height)
+      .background(
+        RoundedRectangle(cornerRadius: 7).fill(.white.opacity(hovered && openable ? 0.07 : 0))
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
+    .help(help)
+    .accessibilityLabel(help)
+  }
+
+  private var openable: Bool { preview.state == .ready && preview.url != nil }
+
+  private var color: Color {
+    switch preview.state {
+    case .ready: Palette.update
+    case .building: Palette.merging
+    case .failed: Palette.failed
+    }
+  }
+
+  private var help: String {
+    switch preview.state {
+    case .ready: "Open the \(preview.name) preview"
+    case .building: "The \(preview.name) preview is building"
+    case .failed: "The \(preview.name) preview failed"
+    }
   }
 }
 

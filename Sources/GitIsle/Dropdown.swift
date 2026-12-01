@@ -10,6 +10,8 @@ struct Dropdown {
     var systemImage: String?
     /// One of the app's own glyphs, in place of a system image.
     var glyph: Glyph?
+    /// A quiet value at the row's trailing edge, such as a count.
+    var detail: String?
     var selected = false
     var enabled = true
     let action: () -> Void
@@ -136,6 +138,10 @@ struct DropdownMenu: View {
             }
             Text(item.title).lineLimit(1).truncationMode(.middle)
               .frame(maxWidth: dropdown.maxWidth - 60, alignment: .leading)
+            if let detail = item.detail {
+              Spacer(minLength: 12)
+              Text(detail).monospacedDigit().foregroundStyle(.white.opacity(0.4))
+            }
           } action: {
             close()
             item.action()

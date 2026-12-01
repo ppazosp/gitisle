@@ -226,6 +226,9 @@ public struct PullRequest: Codable, Hashable, Identifiable, Sendable {
 public enum PRGroup: String, CaseIterable, Sendable {
   case open, merging, draft, merged
 
+  /// Board columns follow a PR's life from left to right.
+  public static let boardOrder: [PRGroup] = [.draft, .open, .merging, .merged]
+
   public var label: String {
     switch self {
     case .merging: "Merging"
@@ -369,6 +372,16 @@ public enum PRGrouping {
         rows.sort { $0.updatedAt > $1.updatedAt }
       }
       return PRSection(group: group, pullRequests: rows)
+    }
+  }
+
+  /// The board's columns, in board order: one for every state the filter shows, empty or
+  /// not, so a column doesn't vanish when its last PR leaves it.
+  /// An empty `states` set shows every state.
+  public static func boardColumns(_ sections: [PRSection], states: Set<PRGroup>) -> [PRSection] {
+    PRGroup.boardOrder.compactMap { group in
+      guard states.isEmpty || states.contains(group) else { return nil }
+      return sections.first { $0.group == group } ?? PRSection(group: group, pullRequests: [])
     }
   }
 }

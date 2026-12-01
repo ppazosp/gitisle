@@ -531,15 +531,12 @@ private struct StateChip: View {
       .font(.system(size: 11, weight: .semibold))
       .foregroundStyle(group.color)
       .padding(.horizontal, 8).padding(.vertical, 4)
+      // Selection is a fill, like the date and layout controls beside it: tinted when
+      // selected, none when not, and a faint tint on hover.
       .background(
-        capsule.fill(group.color.opacity(hovered ? 0.2 : 0.11))
+        capsule.fill(group.color.opacity(selected ? (hovered ? 0.26 : 0.2) : (hovered ? 0.1 : 0)))
       )
-      .overlay {
-        if selected {
-          capsule.strokeBorder(group.color.opacity(0.9), lineWidth: 1)
-        }
-      }
-      .opacity(dimmed && !hovered ? 0.58 : 1)
+      .opacity(dimmed && !hovered ? 0.5 : 1)
       .contentShape(capsule)
     }
     .buttonStyle(.plain)
@@ -806,64 +803,64 @@ private struct BoardView: View {
   @State private var expanded: Set<PRGroup> = []
 
   var body: some View {
-    Group {
-      if store.github != nil && store.sections.isEmpty {
-        ActivityEmptyState(store: store)
-          .padding(activityListInsets)
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            contentHeight = $0
-          }
-      } else {
-        HStack(alignment: .top, spacing: 10) {
-          ForEach(columns) { section in
-            let piles = PRStacks.piles(section.pullRequests, links: store.stackLinks)
-            let visible = piles.prefix(
-              expanded.contains(section.group) ? piles.count : activityPreviewLimit)
-            // Even one card from each of these piles fills a tall column.
-            let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
-            MeasuredColumn(fixedHeight: fixedHeight) {
-              column(section, piles: visible, hidden: piles.count - visible.count)
-                .padding(.top, 10).padding(.bottom, 4)
-            } onHeight: { height in
-              var next = heights
-              next[section.group] = height
-              heights = next
-              report(next)
-            }
-            .frame(maxWidth: .infinity)
-            .transition(.opacity)
-          }
+    // Every state the filters show keeps its column, even with no PRs in it.
+    HStack(alignment: .top, spacing: 10) {
+      ForEach(store.sections) { section in
+        let piles = PRStacks.piles(section.pullRequests, links: store.stackLinks)
+        let visible = piles.prefix(
+          expanded.contains(section.group) ? piles.count : activityPreviewLimit)
+        // Even one card from each of these piles fills a tall column.
+        let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
+        MeasuredColumn(fixedHeight: fixedHeight) {
+          column(
+            section, piles: visible, hidden: piles.count - visible.count,
+            emptyHeight: emptyHeight
+          )
+          .padding(.top, 10).padding(.bottom, 4)
+        } onHeight: { height in
+          var next = heights
+          next[section.group] = height
+          heights = next
+          report(next)
         }
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .transition(.opacity)
       }
     }
+    .padding(.horizontal, 16)
     .animation(Motion.snappy, value: store.sections)
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
-  private var columns: [PRSection] {
-    store.sections.sorted {
-      (PRGroup.boardOrder.firstIndex(of: $0.group) ?? 0)
-        < (PRGroup.boardOrder.firstIndex(of: $1.group) ?? 0)
-    }
+  /// An empty column's placeholder fills the column down to the tallest column with PRs, so
+  /// it sits in the middle of the board. Only columns with PRs count, so the placeholder
+  /// never sizes itself.
+  private var emptyHeight: CGFloat {
+    let filled = Set(store.sections.filter { !$0.pullRequests.isEmpty }.map(\.group))
+    let tallest = heights.filter { filled.contains($0.key) }.values.max() ?? 0
+    // The header, its spacing, and the column's padding sit above and below the placeholder.
+    return max(140, tallest - 46)
   }
 
-  /// The tallest visible column sets the island height. With no columns the empty state
-  /// reports its own height, so this must not overwrite it with zero.
+  /// The tallest visible column sets the island height. Before GitHub answers there are no
+  /// columns, so this must not overwrite the height with zero.
   private func report(_ heights: [PRGroup: CGFloat]) {
     let visible = Set(store.sections.map(\.group))
     guard let tallest = heights.filter({ visible.contains($0.key) }).values.max() else { return }
     contentHeight = tallest
   }
 
-  private func column(_ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int)
-    -> some View
-  {
+  private func column(
+    _ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int, emptyHeight: CGFloat
+  ) -> some View {
     LazyVStack(alignment: .leading, spacing: 8) {
       BoardColumnHeader(section: section)
         .padding(.horizontal, 4).padding(.top, 4)
+      if piles.isEmpty {
+        EmptyBoardColumn(group: section.group)
+          .frame(height: emptyHeight)
+          .transition(.opacity)
+      }
       ForEach(piles, id: \.first?.id) { pile in
         if pile.count > 1, let bottom = pile.first {
           StackPile(pile: pile, fanned: !store.foldedStacks.contains(bottom.id)) {
@@ -883,32 +880,35 @@ private struct BoardView: View {
   }
 }
 
+/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line, in
+/// the middle of the column.
+private struct EmptyBoardColumn: View {
+  let group: PRGroup
+
+  var body: some View {
+    VStack(spacing: 8) {
+      GlyphView(glyph: group.glyph, size: 22)
+        .foregroundStyle(group.color.opacity(0.45))
+      Text("No \(group.label.lowercased()) PRs")
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.white.opacity(0.3))
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("No \(group.label.lowercased()) pull requests")
+  }
+}
+
 private struct BoardColumnHeader: View {
   let section: PRSection
 
   var body: some View {
     let repositories = Dictionary(grouping: section.pullRequests, by: \.repository)
+    // Busiest first, so the repositories that fit are the ones with the most PRs.
     let ordered = repositories.keys.sorted { lhs, rhs in
       let leftCount = repositories[lhs]?.count ?? 0
       let rightCount = repositories[rhs]?.count ?? 0
       return leftCount == rightCount ? lhs < rhs : leftCount > rightCount
-    }
-    let badges = HStack(spacing: 4) {
-      ForEach(ordered, id: \.self) { repo in
-        let pulls = repositories[repo] ?? []
-        HStack(spacing: 4) {
-          RepoAvatar(url: pulls.lazy.compactMap(\.ownerAvatar).first, size: 12)
-          Text("\(pulls.count)").monospacedDigit()
-        }
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(section.group.color)
-        .padding(.horizontal, 5).padding(.vertical, 3)
-        .background(Capsule().fill(section.group.color.opacity(0.13)))
-        .help("\(repo) · \(pulls.count) \(section.group.label.lowercased())")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-          "\(repo), \(pulls.count) \(section.group.label.lowercased()) pull requests")
-      }
     }
     HStack(spacing: 6) {
       HStack(spacing: 6) {
@@ -918,14 +918,73 @@ private struct BoardColumnHeader: View {
           .monospacedDigit().foregroundStyle(.white.opacity(0.35))
       }
       .fixedSize(horizontal: true, vertical: false)
+      // As many repositories as fit, then a "+N" for the rest; nothing is ever cut off.
       ViewThatFits(in: .horizontal) {
-        badges.fixedSize(horizontal: true, vertical: false)
-        ScrollView(.horizontal) { badges }
-          .scrollIndicators(.hidden)
+        ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) { shown in
+          HStack(spacing: 4) {
+            ForEach(ordered.prefix(shown), id: \.self) { repo in
+              badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
+            }
+            if shown < ordered.count {
+              more(Array(ordered.dropFirst(shown)), repositories: repositories)
+            }
+          }
+        }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .frame(height: 20)
+  }
+
+  /// One repository's PRs in this column: its owner's avatar, its name and a count, in grey
+  /// so the column's title keeps the colour.
+  private func badge(_ repo: String, count: Int, owner pulls: [PullRequest]?) -> some View {
+    let name = repo.split(separator: "/").last.map(String.init) ?? repo
+    let label = "\(repo), \(count) \(section.group.label.lowercased()) pull requests"
+    return HStack(spacing: 4) {
+      RepoAvatar(url: pulls?.lazy.compactMap(\.ownerAvatar).first, size: 12)
+      Text(name).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+      Text("\(count)").monospacedDigit()
+    }
+    .font(.system(size: 10, weight: .semibold))
+    .foregroundStyle(.white.opacity(0.6))
+    .padding(.horizontal, 5).padding(.vertical, 3)
+    .background(Capsule().fill(.white.opacity(0.08)))
+    .fixedSize()
+    .help("\(repo) · \(count) \(section.group.label.lowercased())")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+  }
+
+  /// The repositories that didn't fit. Hovering opens a list of them, in the island's own
+  /// dropdown (the system tooltip doesn't show in the island's panel); a row opens that
+  /// repository's pull requests on GitHub.
+  private func more(_ hidden: [String], repositories: [String: [PullRequest]]) -> some View {
+    DropdownButton(id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true) {
+      [
+        Dropdown.Section(
+          id: "repos", title: nil,
+          items: hidden.map { repo in
+            Dropdown.Item(
+              id: repo, title: repo, glyph: .repo,
+              detail: "\(repositories[repo]?.count ?? 0)"
+            ) {
+              if let url = URL(string: "https://github.com/\(repo)/pulls") {
+                NSWorkspace.shared.open(url)
+              }
+            }
+          })
+      ]
+    } label: {
+      Text("+\(hidden.count)")
+        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+        .foregroundStyle(.white.opacity(0.6))
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(Capsule().fill(.white.opacity(0.08)))
+        .contentShape(Capsule())
+    }
+    .fixedSize()
+    .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
   }
 }
 

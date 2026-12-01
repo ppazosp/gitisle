@@ -169,6 +169,26 @@ struct ActivityTests {
     #expect(sections[0].pullRequests.map(\.id) == ["quiet", "review"])
   }
 
+  @Test func boardKeepsAColumnForEveryShownStateEvenWhenEmpty() {
+    var draft = pr("draft")
+    draft.isDraft = true
+    let sections = PRGrouping.sections([pr("open"), draft], window: .all, now: now)
+    #expect(sections.map(\.group) == [.open, .draft])
+
+    // No filter: all four columns, in board order, the empty ones included.
+    let all = PRGrouping.boardColumns(sections, states: [])
+    #expect(all.map(\.group) == [.draft, .open, .merging, .merged])
+    #expect(all.map(\.pullRequests.count) == [1, 1, 0, 0])
+
+    // A filter shows only its states, still keeping an empty one.
+    let filtered = PRGrouping.boardColumns(sections, states: [.open, .merging])
+    #expect(filtered.map(\.group) == [.open, .merging])
+    #expect(filtered.map { $0.pullRequests.map(\.id) } == [["open"], []])
+
+    // Nothing to show at all still leaves the chosen columns.
+    #expect(PRGrouping.boardColumns([], states: [.merged]).map(\.group) == [.merged])
+  }
+
   @Test func activityRangesUseRollingDaysAndMergeTime() {
     let day: TimeInterval = 86_400
     let recent = pr("recent", updated: day)

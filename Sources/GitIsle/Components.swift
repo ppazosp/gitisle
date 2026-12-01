@@ -132,9 +132,6 @@ extension AnyTransition {
 }
 
 extension PRGroup {
-  /// Board columns follow a PR's life from left to right.
-  static let boardOrder: [PRGroup] = [.draft, .open, .merging, .merged]
-
   var glyph: Glyph {
     switch self {
     case .open: .pullRequest
@@ -414,11 +411,16 @@ struct PreviewChip: View {
   /// A globe in the preview's colour: blue ready, amber building, red failed; with a count
   /// when several projects deployed.
   private func globe(_ color: Color, count: Int? = nil) -> some View {
-    HStack(spacing: 2) {
-      GlyphView(glyph: .globe, size: 11.5)
-      if let count { Text("\(count)").font(.system(size: 10, weight: .semibold)).monospacedDigit() }
+    HStack(spacing: 3) {
+      // The checks ring's size, so the two controls side by side match.
+      GlyphView(glyph: .globe, size: 13)
+        .foregroundStyle(color.opacity(hovered ? 1 : 0.85))
+      if let count {
+        // Grey and the same type as the checks' count beside it.
+        Text("\(count)").font(.system(size: 10.5, weight: .medium)).monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
     }
-    .foregroundStyle(color.opacity(hovered ? 1 : 0.85))
     .contentShape(Rectangle())
   }
 }

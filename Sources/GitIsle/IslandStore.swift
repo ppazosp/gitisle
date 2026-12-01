@@ -676,12 +676,9 @@ final class IslandStore {
     let unfiltered = PRGrouping.sections(matches, window: activityWindow, now: now)
     let counts = unfiltered.map { StateCount(group: $0.group, count: $0.pullRequests.count) }
     if counts != stateCounts { stateCounts = counts }
+    // No columns until GitHub has answered, so the board doesn't show empty ones while loading.
     let columns =
-      stateFilter.isEmpty
-      ? unfiltered
-      : unfiltered.filter {
-        stateFilter.contains($0.group)
-      }
+      github == nil ? [] : PRGrouping.boardColumns(unfiltered, states: stateFilter)
     if columns != sections { sections = columns }
   }
 
