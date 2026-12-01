@@ -846,6 +846,9 @@ private struct BoardView: View {
     LazyVStack(alignment: .leading, spacing: 8) {
       BoardColumnHeader(section: section)
         .padding(.horizontal, 4).padding(.top, 4)
+      if piles.isEmpty {
+        EmptyBoardColumn(group: section.group).transition(.opacity)
+      }
       ForEach(piles, id: \.first?.id) { pile in
         if pile.count > 1, let bottom = pile.first {
           StackPile(pile: pile, fanned: !store.foldedStacks.contains(bottom.id)) {
@@ -862,6 +865,29 @@ private struct BoardView: View {
         }
       }
     }
+  }
+}
+
+/// Stands in for the cards of a column with no PRs, so it reads as empty rather than broken.
+private struct EmptyBoardColumn: View {
+  let group: PRGroup
+
+  var body: some View {
+    VStack(spacing: 6) {
+      GlyphView(glyph: group.glyph, size: 16)
+        .foregroundStyle(group.color.opacity(0.55))
+      Text("No \(group.label.lowercased()) PRs")
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.white.opacity(0.35))
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: 76)
+    .background(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(.white.opacity(0.08), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+    )
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("No \(group.label.lowercased()) pull requests")
   }
 }
 
