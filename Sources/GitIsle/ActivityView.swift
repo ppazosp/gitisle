@@ -809,8 +809,11 @@ private struct BoardView: View {
         // Even one card from each of these piles fills a tall column.
         let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
         MeasuredColumn(fixedHeight: fixedHeight) {
-          column(section, piles: visible, hidden: piles.count - visible.count)
-            .padding(.top, 10).padding(.bottom, 4)
+          column(
+            section, piles: visible, hidden: piles.count - visible.count,
+            emptyHeight: emptyHeight
+          )
+          .padding(.top, 10).padding(.bottom, 4)
         } onHeight: { height in
           var next = heights
           next[section.group] = height
@@ -826,6 +829,16 @@ private struct BoardView: View {
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
+  /// An empty column's placeholder sits in the middle of a typical board's height, and of
+  /// the board's own when the other columns are shorter, so it never hangs below them. Only
+  /// columns with PRs count, so the placeholder never sizes itself.
+  private var emptyHeight: CGFloat {
+    let filled = Set(store.sections.filter { !$0.pullRequests.isEmpty }.map(\.group))
+    let tallest = heights.filter { filled.contains($0.key) }.values.max() ?? 0
+    // The header, its spacing, and the column's padding sit above and below the placeholder.
+    return min(240, max(110, tallest - 46))
+  }
+
   /// The tallest visible column sets the island height. Before GitHub answers there are no
   /// columns, so this must not overwrite the height with zero.
   private func report(_ heights: [PRGroup: CGFloat]) {
@@ -835,13 +848,13 @@ private struct BoardView: View {
   }
 
   private func column(
-    _ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int
+    _ section: PRSection, piles: ArraySlice<[PullRequest]>, hidden: Int, emptyHeight: CGFloat
   ) -> some View {
     LazyVStack(alignment: .leading, spacing: 8) {
       BoardColumnHeader(section: section)
         .padding(.horizontal, 4).padding(.top, 4)
       if piles.isEmpty {
-        EmptyBoardColumn(group: section.group)
+        EmptyBoardColumn(group: section.group).frame(height: emptyHeight)
           .transition(.opacity)
       }
       ForEach(piles, id: \.first?.id) { pile in
@@ -863,8 +876,8 @@ private struct BoardView: View {
   }
 }
 
-/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line, near
-/// the top of the column where the first card would be.
+/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line,
+/// centred in the height it's given.
 private struct EmptyBoardColumn: View {
   let group: PRGroup
 
@@ -876,8 +889,7 @@ private struct EmptyBoardColumn: View {
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.white.opacity(0.3))
     }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 28).padding(.bottom, 20)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("No \(group.label.lowercased()) pull requests")
   }
@@ -903,16 +915,45 @@ private struct BoardColumnHeader: View {
       }
       .fixedSize(horizontal: true, vertical: false)
       // As many repositories as fit, then a "+N" for the rest; nothing is ever cut off.
-      ViewThatFits(in: .horizontal) {
-        ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) { shown in
-          HStack(spacing: 4) {
-            ForEach(ordered.prefix(shown), id: \.self) { repo in
-              badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
-            }
-            if shown < ordered.count {
-              more(Array(ordered.dropFirst(shown)), repositories: repositories)
+      // Hovering anywhere on them lists every repository in the column.
+      HStack {
+        Spacer(minLength: 0)
+        if !ordered.isEmpty {
+          DropdownButton(
+            id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true
+          ) {
+            [
+              Dropdown.Section(
+                id: "repos", title: nil,
+                items: ordered.map { repo in
+                  Dropdown.Item(
+                    id: repo, title: repo, repository: true,
+                    avatar: repositories[repo]?.lazy.compactMap(\.ownerAvatar).first,
+                    detail: "\(repositories[repo]?.count ?? 0)"
+                  ) {
+                    if let url = URL(string: "https://github.com/\(repo)/pulls") {
+                      NSWorkspace.shared.open(url)
+                    }
+                  }
+                })
+            ]
+          } label: {
+            WhenOpen { open in
+              ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) {
+                  shown in
+                  HStack(spacing: 4) {
+                    ForEach(ordered.prefix(shown), id: \.self) { repo in
+                      badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
+                    }
+                    if shown < ordered.count { more(ordered.count - shown, open: open) }
+                  }
+                }
+              }
+              .opacity(open ? 1 : 0.9)
             }
           }
+          .accessibilityLabel("Repositories in \(section.group.label)")
         }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
@@ -935,42 +976,18 @@ private struct BoardColumnHeader: View {
     .padding(.horizontal, 5).padding(.vertical, 3)
     .background(Capsule().fill(.white.opacity(0.08)))
     .fixedSize()
-    .hint(repo)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
   }
 
-  /// The repositories that didn't fit. Hovering opens a list of them, in the island's own
-  /// dropdown (the system tooltip doesn't show in the island's panel); a row opens that
-  /// repository's pull requests on GitHub.
-  private func more(_ hidden: [String], repositories: [String: [PullRequest]]) -> some View {
-    DropdownButton(id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true) {
-      [
-        Dropdown.Section(
-          id: "repos", title: nil,
-          items: hidden.map { repo in
-            Dropdown.Item(
-              id: repo, title: repo, glyph: .repo,
-              detail: "\(repositories[repo]?.count ?? 0)"
-            ) {
-              if let url = URL(string: "https://github.com/\(repo)/pulls") {
-                NSWorkspace.shared.open(url)
-              }
-            }
-          })
-      ]
-    } label: {
-      WhenOpen { open in
-        Text("+\(hidden.count)")
-          .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-          .foregroundStyle(.white.opacity(open ? 0.9 : 0.6))
-          .padding(.horizontal, 6).padding(.vertical, 3)
-          .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
-          .contentShape(Capsule())
-      }
-    }
-    .fixedSize()
-    .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
+  /// How many repositories didn't fit; the column's dropdown lists them all.
+  private func more(_ hidden: Int, open: Bool) -> some View {
+    Text("+\(hidden)")
+      .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+      .foregroundStyle(.white.opacity(open ? 0.9 : 0.6))
+      .padding(.horizontal, 6).padding(.vertical, 3)
+      .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
+      .fixedSize()
   }
 }
 
