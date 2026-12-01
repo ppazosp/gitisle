@@ -18,12 +18,12 @@ struct PreviewTests {
 
   @Test func deploymentsBecomeOnePreviewPerProject() {
     let previews = PreviewDeploy.from([
-      ("Preview – app", "PENDING", nil),
-      ("Preview – app", "SUCCESS", "https://app-1.vercel.app"),
-      ("Preview – docs", "INACTIVE", "https://docs-old.vercel.app"),
-      ("Production", "SUCCESS", "https://app.example.com"),
-      ("deploy-preview", "FAILURE", "https://ignored.netlify.app"),
-      ("Preview - web", "SUCCESS", "http://insecure.example.com"),
+      ("Preview – app", "PENDING", nil, nil),
+      ("Preview – app", "SUCCESS", "https://app-1.vercel.app", nil),
+      ("Preview – docs", "INACTIVE", "https://docs-old.vercel.app", nil),
+      ("Production", "SUCCESS", "https://app.example.com", nil),
+      ("deploy-preview", "FAILURE", "https://ignored.netlify.app", nil),
+      ("Preview - web", "SUCCESS", "http://insecure.example.com", nil),
     ])
     #expect(previews.map(\.name) == ["app", "deploy-preview", "web"])
     #expect(previews[0].state == .ready && previews[0].url?.host() == "app-1.vercel.app")
@@ -35,21 +35,28 @@ struct PreviewTests {
   @Test func vercelReportsABuildAsAStatusBeforeItsDeployExists() {
     // Vercel says "deploying" only as a commit status; the deployment arrives when it's done.
     let building = PreviewDeploy.from(
-      [("Preview – docs", "INACTIVE", "https://docs-1.vercel.app")],
+      [("Preview – docs", "INACTIVE", "https://docs-1.vercel.app", nil)],
       statuses: [
-        ("Vercel – web", "PENDING", "Vercel is deploying your app"),
-        ("Vercel – docs", "SUCCESS", "Skipped - Not affected"),
-        ("Vercel – api", "FAILURE", "Deployment has failed"),
-        ("CI / unit", "PENDING", nil),
+        ("Vercel – web", "PENDING", "Vercel is deploying your app", nil),
+        ("Vercel – docs", "SUCCESS", "Skipped - Not affected", nil),
+        ("Vercel – api", "FAILURE", "Deployment has failed", nil),
+        ("CI / unit", "PENDING", nil, nil),
       ])
     #expect(building.map(\.name) == ["web", "api"])
     #expect(building[0].state == .building && building[0].url == nil)
     #expect(building[1].state == .failed)
     // Once built, the deploy gives the link.
     let built = PreviewDeploy.from(
-      [("Preview – web", "SUCCESS", "https://web-2.vercel.app")],
-      statuses: [("Vercel – web", "SUCCESS", "Deployment has completed")])
-    #expect(built.first?.state == .ready && built.first?.url?.host() == "web-2.vercel.app")
+      [("Preview – web", "SUCCESS", "https://web-2.vercel.app", nil)],
+      statuses: [("Vercel – web", "SUCCESS", "Deployment has completed", nil)])
+    #expect(built.first?.state == .ready && built.first?.domain == "web-2.vercel.app")
+    // Each keeps when it reached its state, for the time it shows.
+    let at = Date(timeIntervalSince1970: 1_800_000_000)
+    #expect(
+      PreviewDeploy.from([("Preview – web", "SUCCESS", "https://w.vercel.app", at)]).first?.since
+        == at)
+    #expect(
+      PreviewDeploy.from([], statuses: [("Vercel – web", "PENDING", nil, at)]).first?.since == at)
   }
 
   @Test func readsByIDCarryPreviewsAndSearchesDont() throws {

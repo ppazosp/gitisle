@@ -10,6 +10,12 @@ struct Dropdown {
     var systemImage: String?
     /// One of the app's own glyphs, in place of a system image.
     var glyph: Glyph?
+    /// A repository row: its owner's avatar, or the repository glyph until it loads, as the
+    /// repository picker shows, in place of a glyph.
+    var repository = false
+    var avatar: URL?
+    /// The glyph's colour, such as the state an action leads to; grey when nil.
+    var tint: Color?
     /// A quiet value at the row's trailing edge, such as a count.
     var detail: String?
     var selected = false
@@ -66,6 +72,28 @@ struct Dropdown {
   }
 }
 
+extension EnvironmentValues {
+  /// The dropdown this control opens is open, so its label keeps its hover look, as a
+  /// selected control does.
+  @Entry var dropdownOpen = false
+}
+
+/// A plain button that doesn't dim while pressed, for controls whose label shows their own
+/// state, such as an open dropdown.
+struct SteadyButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.contentShape(Rectangle())
+  }
+}
+
+/// Builds a dropdown button's label knowing whether its dropdown is open.
+struct WhenOpen<Content: View>: View {
+  @Environment(\.dropdownOpen) private var open
+  @ViewBuilder let content: (Bool) -> Content
+
+  var body: some View { content(open) }
+}
+
 /// A control that opens a dropdown inside the island; a second click closes it.
 struct DropdownButton<Label: View>: View {
   let id: String
@@ -82,9 +110,11 @@ struct DropdownButton<Label: View>: View {
     Button {
       withAnimation(Motion.snappy) { store.dropdown = store.dropdown?.id == id ? nil : open() }
     } label: {
-      label
+      label.environment(\.dropdownOpen, store.dropdown?.id == id)
     }
-    .buttonStyle(.plain)
+    // No dimming while pressed: the label goes straight from its hover look to its open look,
+    // without flashing in between.
+    .buttonStyle(SteadyButtonStyle())
     .onHover { if opensOnHover { hovered = $0 } }
     .task(id: hovered) {
       guard hovered else { return }
@@ -129,8 +159,10 @@ struct DropdownMenu: View {
         }
         ForEach(section.items) { item in
           PickerRow(selected: item.selected, checkable: dropdown.checkable) {
-            if let glyph = item.glyph {
-              GlyphView(glyph: glyph, size: 12).foregroundStyle(.white.opacity(0.6))
+            if item.repository {
+              RepoAvatar(url: item.avatar, size: 16).frame(width: 16)
+            } else if let glyph = item.glyph {
+              GlyphView(glyph: glyph, size: 12).foregroundStyle(item.tint ?? .white.opacity(0.6))
                 .frame(width: 16)
             } else if let symbol = item.systemImage {
               Image(systemName: symbol).font(.system(size: 11, weight: .semibold))

@@ -192,10 +192,7 @@ private struct PreviewLine: View {
         GlyphView(glyph: .globe, size: 12.5).foregroundStyle(color).frame(width: 14)
         Text(title).font(.system(size: 12)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
         Spacer(minLength: 8)
-        if openable {
-          Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
-        }
+        trailing
       }
       .padding(.horizontal, 8)
       .frame(height: CheckLine.height)
@@ -206,8 +203,27 @@ private struct PreviewLine: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
-    .help(help)
+    .hint(help)
     .accessibilityLabel(help)
+  }
+
+  /// Where a ready preview goes; how long one has been deploying, counting up like a running
+  /// check; or that it failed.
+  @ViewBuilder private var trailing: some View {
+    switch preview.state {
+    case .ready:
+      if let domain = preview.domain {
+        Text(domain).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+          .foregroundStyle(.white.opacity(hovered ? 0.7 : 0.4))
+      }
+    case .building:
+      if let since = preview.since {
+        Text(since, style: .timer).font(.system(size: 11)).monospacedDigit()
+          .foregroundStyle(Palette.merging.opacity(0.8)).fixedSize()
+      }
+    case .failed:
+      Text("Failed").font(.system(size: 11)).foregroundStyle(Palette.failed)
+    }
   }
 
   private var openable: Bool { preview.state == .ready && preview.url != nil }
@@ -222,9 +238,9 @@ private struct PreviewLine: View {
 
   private var help: String {
     switch preview.state {
-    case .ready: "Open the \(preview.name) preview"
-    case .building: "The \(preview.name) preview is building"
-    case .failed: "The \(preview.name) preview failed"
+    case .ready: "Open preview"
+    case .building: "Preview deploying"
+    case .failed: "Preview failed"
     }
   }
 }
@@ -275,6 +291,6 @@ private struct CheckLine: View {
     .buttonStyle(.plain)
     .disabled(check.url == nil)
     .onHover { hovered = $0 }
-    .help(check.url == nil ? check.title : "\(check.title) · open the log")
+    .hint(check.url == nil ? check.title : "Open log")
   }
 }

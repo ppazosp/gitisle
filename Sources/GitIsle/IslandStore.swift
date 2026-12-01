@@ -86,6 +86,24 @@ final class IslandStore {
   }
   /// The repository picker is open over Activity.
   var repositoryPickerOpen = false
+  /// A control's hover text, drawn by the island: the system's tooltips don't show in its panel.
+  private(set) var hint: Hint?
+
+  struct Hint: Hashable {
+    let text: String
+    /// The control's frame in the island.
+    let anchor: CGRect
+  }
+
+  func showHint(_ text: String, at anchor: CGRect) {
+    guard dropdown == nil, !text.isEmpty else { return }
+    hint = Hint(text: text, anchor: anchor)
+  }
+
+  /// Hides the hint, if it's still this one: the pointer may already rest on another control.
+  func hideHint(_ text: String? = nil) {
+    if text == nil || hint?.text == text { hint = nil }
+  }
   /// The dropdown open over the island, if any.
   var dropdown: Dropdown? {
     didSet { if dropdown != nil { closeChecksPreview() } }
@@ -1558,7 +1576,11 @@ final class IslandStore {
         autoMerge: true, queuePosition: 2, mergingSince: now.addingTimeInterval(-95),
         queueChecks: CheckSummary(passed: 3, failed: 0, pending: 2), queueState: "AWAITING_CHECKS",
         updatedAt: now.addingTimeInterval(-0.1 * hour),
-        author: "maya", previews: [PreviewDeploy(name: "orbit-api", state: .building)]),
+        author: "maya",
+        previews: [
+          PreviewDeploy(
+            name: "orbit-api", state: .building, since: now.addingTimeInterval(-96))
+        ]),
       PullRequest(
         id: "demo4", number: 436, repository: "orbit/web", title: "Polish onboarding animations",
         url: link, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED",

@@ -244,8 +244,7 @@ private struct MorePRsRow: View {
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
       .disabled(!hasHiddenPRs && store.githubRefreshing)
-      .help(
-        hasHiddenPRs ? "Show more loaded pull requests" : "Fetch more pull requests from GitHub")
+      .hint("Load more PRs")
       if !hasHiddenPRs, let error = store.morePRsError {
         Text(error).font(.system(size: 11)).foregroundStyle(Palette.attention)
           .lineLimit(2)
@@ -285,7 +284,7 @@ private struct RepositoryHeader: View {
             .foregroundStyle(group.color)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(Capsule().fill(group.color.opacity(0.13)))
-            .help("\(item.count) \(group.label.lowercased())")
+            .hint("\(item.count) \(group.label.lowercased())")
           }
         }
         GlyphView(glyph: .chevronDown, size: 12).foregroundStyle(.white.opacity(0.45))
@@ -345,7 +344,7 @@ struct StateFilterBar: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("Clear filters")
+        .hint("Clear filters")
         .accessibilityLabel("Clear filters")
         .transition(.opacity)
       }
@@ -548,7 +547,7 @@ private struct StateChip: View {
       }
     }
     .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
-    .help(helpText)
+    .hint(helpText)
     .accessibilityLabel("\(group.label), \(count)")
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     .accessibilityActions {
@@ -559,9 +558,7 @@ private struct StateChip: View {
   }
 
   private var helpText: String {
-    let state = group.label.lowercased()
-    let toggle = selected ? "Click to remove \(state)." : "Click to include \(state)."
-    return isolate == nil ? toggle : "\(toggle) Right-click to show only \(state)."
+    selected ? "Hide \(group.label.lowercased())" : "Show \(group.label.lowercased())"
   }
 }
 
@@ -734,7 +731,7 @@ struct PRRow: View {
         numberHovered = true
       }
     }
-    .help("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -785,7 +782,7 @@ private struct PRNumberLink: View {
             withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
           }
-          .help("Open on GitHub")
+          .hint("Open on GitHub")
           .accessibilityElement()
           .accessibilityLabel("Open on GitHub")
           .accessibilityAddTraits(.isLink)
@@ -832,14 +829,14 @@ private struct BoardView: View {
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
-  /// An empty column's placeholder fills the column down to the tallest column with PRs, so
-  /// it sits in the middle of the board. Only columns with PRs count, so the placeholder
-  /// never sizes itself.
+  /// An empty column's placeholder sits in the middle of a typical board's height, and of
+  /// the board's own when the other columns are shorter, so it never hangs below them. Only
+  /// columns with PRs count, so the placeholder never sizes itself.
   private var emptyHeight: CGFloat {
     let filled = Set(store.sections.filter { !$0.pullRequests.isEmpty }.map(\.group))
     let tallest = heights.filter { filled.contains($0.key) }.values.max() ?? 0
     // The header, its spacing, and the column's padding sit above and below the placeholder.
-    return max(140, tallest - 46)
+    return min(240, max(110, tallest - 46))
   }
 
   /// The tallest visible column sets the island height. Before GitHub answers there are no
@@ -857,8 +854,7 @@ private struct BoardView: View {
       BoardColumnHeader(section: section)
         .padding(.horizontal, 4).padding(.top, 4)
       if piles.isEmpty {
-        EmptyBoardColumn(group: section.group)
-          .frame(height: emptyHeight)
+        EmptyBoardColumn(group: section.group).frame(height: emptyHeight)
           .transition(.opacity)
       }
       ForEach(piles, id: \.first?.id) { pile in
@@ -880,8 +876,8 @@ private struct BoardView: View {
   }
 }
 
-/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line, in
-/// the middle of the column.
+/// Stands in for the cards of a column with no PRs: its state's icon over a quiet line,
+/// centred in the height it's given.
 private struct EmptyBoardColumn: View {
   let group: PRGroup
 
@@ -919,16 +915,45 @@ private struct BoardColumnHeader: View {
       }
       .fixedSize(horizontal: true, vertical: false)
       // As many repositories as fit, then a "+N" for the rest; nothing is ever cut off.
-      ViewThatFits(in: .horizontal) {
-        ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) { shown in
-          HStack(spacing: 4) {
-            ForEach(ordered.prefix(shown), id: \.self) { repo in
-              badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
-            }
-            if shown < ordered.count {
-              more(Array(ordered.dropFirst(shown)), repositories: repositories)
+      // Hovering anywhere on them lists every repository in the column.
+      HStack {
+        Spacer(minLength: 0)
+        if !ordered.isEmpty {
+          DropdownButton(
+            id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true
+          ) {
+            [
+              Dropdown.Section(
+                id: "repos", title: nil,
+                items: ordered.map { repo in
+                  Dropdown.Item(
+                    id: repo, title: repo, repository: true,
+                    avatar: repositories[repo]?.lazy.compactMap(\.ownerAvatar).first,
+                    detail: "\(repositories[repo]?.count ?? 0)"
+                  ) {
+                    if let url = URL(string: "https://github.com/\(repo)/pulls") {
+                      NSWorkspace.shared.open(url)
+                    }
+                  }
+                })
+            ]
+          } label: {
+            WhenOpen { open in
+              ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) {
+                  shown in
+                  HStack(spacing: 4) {
+                    ForEach(ordered.prefix(shown), id: \.self) { repo in
+                      badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
+                    }
+                    if shown < ordered.count { more(ordered.count - shown, open: open) }
+                  }
+                }
+              }
+              .opacity(open ? 1 : 0.9)
             }
           }
+          .accessibilityLabel("Repositories in \(section.group.label)")
         }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
@@ -951,40 +976,18 @@ private struct BoardColumnHeader: View {
     .padding(.horizontal, 5).padding(.vertical, 3)
     .background(Capsule().fill(.white.opacity(0.08)))
     .fixedSize()
-    .help("\(repo) · \(count) \(section.group.label.lowercased())")
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
   }
 
-  /// The repositories that didn't fit. Hovering opens a list of them, in the island's own
-  /// dropdown (the system tooltip doesn't show in the island's panel); a row opens that
-  /// repository's pull requests on GitHub.
-  private func more(_ hidden: [String], repositories: [String: [PullRequest]]) -> some View {
-    DropdownButton(id: "repos-\(section.group.rawValue)", trailing: true, opensOnHover: true) {
-      [
-        Dropdown.Section(
-          id: "repos", title: nil,
-          items: hidden.map { repo in
-            Dropdown.Item(
-              id: repo, title: repo, glyph: .repo,
-              detail: "\(repositories[repo]?.count ?? 0)"
-            ) {
-              if let url = URL(string: "https://github.com/\(repo)/pulls") {
-                NSWorkspace.shared.open(url)
-              }
-            }
-          })
-      ]
-    } label: {
-      Text("+\(hidden.count)")
-        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-        .foregroundStyle(.white.opacity(0.6))
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(Capsule().fill(.white.opacity(0.08)))
-        .contentShape(Capsule())
-    }
-    .fixedSize()
-    .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
+  /// How many repositories didn't fit; the column's dropdown lists them all.
+  private func more(_ hidden: Int, open: Bool) -> some View {
+    Text("+\(hidden)")
+      .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+      .foregroundStyle(.white.opacity(open ? 0.9 : 0.6))
+      .padding(.horizontal, 6).padding(.vertical, 3)
+      .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
+      .fixedSize()
   }
 }
 
@@ -1055,7 +1058,7 @@ private struct PRCard: View {
         numberHovered = true
       }
     }
-    .help("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -1101,7 +1104,7 @@ private struct StackPile: View {
         }
       }
     }
-    .help(fanned ? "" : "A stack of \(pile.count) PRs. Click to see them all.")
+    .hint(fanned ? "" : "Show stack")
   }
 }
 
@@ -1151,7 +1154,7 @@ private struct StackIcon: View {
           .fixedSize()
           .offset(x: 2, y: 3)
       }
-      .help("A stack of \(pile.count) PRs. Click to open it.")
+      .hint("Open stack")
   }
 }
 
@@ -1171,7 +1174,7 @@ private struct FoldStack: View {
       .padding(.horizontal, 8).padding(.vertical, 3).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help("Fold the stack")
+    .hint("Fold the stack")
   }
 }
 
@@ -1184,7 +1187,7 @@ private struct StackCount: View {
     // The icon sits inside the text, on the same baseline as the number beside it.
     Text("\(Image(systemName: "square.stack.3d.up")) \(pile.count)").monospacedDigit()
       .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Self.color(pile))
-      .help("A stack of \(pile.count) PRs")
+      .hint("Stack of \(pile.count)")
   }
 
   /// Red when any PR failed, has conflicts or was asked for changes; amber while any still
