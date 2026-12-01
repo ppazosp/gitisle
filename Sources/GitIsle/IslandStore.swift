@@ -1576,7 +1576,11 @@ final class IslandStore {
         autoMerge: true, queuePosition: 2, mergingSince: now.addingTimeInterval(-95),
         queueChecks: CheckSummary(passed: 3, failed: 0, pending: 2), queueState: "AWAITING_CHECKS",
         updatedAt: now.addingTimeInterval(-0.1 * hour),
-        author: "maya", previews: [PreviewDeploy(name: "orbit-api", state: .building)]),
+        author: "maya",
+        previews: [
+          PreviewDeploy(
+            name: "orbit-api", state: .building, since: now.addingTimeInterval(-96))
+        ]),
       PullRequest(
         id: "demo4", number: 436, repository: "orbit/web", title: "Polish onboarding animations",
         url: link, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED",

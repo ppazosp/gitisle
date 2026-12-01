@@ -41,8 +41,8 @@ public actor GitHubService {
 
   /// A commit's preview deploys, and its statuses, where Vercel reports a build in progress.
   private static let deployments = """
-    deployments(last: 10) { nodes { environment latestStatus { state environmentUrl } } }
-    status { contexts { context state description } }
+    deployments(last: 10) { nodes { environment latestStatus { state environmentUrl createdAt } } }
+    status { contexts { context state description createdAt } }
     """
 
   private let transport: (@Sendable (Data) async throws -> Data)?
@@ -432,12 +432,18 @@ public actor GitHubService {
       nodes.compactMap { node in
         guard let environment = node["environment"] as? String else { return nil }
         let status = node["latestStatus"] as? [String: Any]
-        return (environment, status?["state"] as? String, status?["environmentUrl"] as? String)
+        return (
+          environment, status?["state"] as? String, status?["environmentUrl"] as? String,
+          (status?["createdAt"] as? String).flatMap(Dates.parse)
+        )
       },
       statuses: contexts.compactMap { context in
         guard let name = context["context"] as? String, let state = context["state"] as? String
         else { return nil }
-        return (name, state, context["description"] as? String)
+        return (
+          name, state, context["description"] as? String,
+          (context["createdAt"] as? String).flatMap(Dates.parse)
+        )
       })
   }
 

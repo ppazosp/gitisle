@@ -463,12 +463,18 @@ public struct PreviewDeploy: Codable, Hashable, Sendable {
   public var state: State
   /// Where the preview lives, once it's ready.
   public var url: URL?
+  /// When it reached its state: when it started deploying, or when it finished.
+  public var since: Date?
 
-  public init(name: String, state: State, url: URL? = nil) {
+  public init(name: String, state: State, url: URL? = nil, since: Date? = nil) {
     self.name = name
     self.state = state
     self.url = url
+    self.since = since
   }
+
+  /// "app-git-12.vercel.app": where a ready preview goes.
+  public var domain: String? { url?.host() }
 
   /// Previews from GitHub's deployments for one commit: the newest per environment, without
   /// those replaced by a later deploy or retired after a merge. Production deploys are left out.
@@ -477,8 +483,8 @@ public struct PreviewDeploy: Codable, Hashable, Sendable {
   /// with its link, appears once the build is done. So a Vercel status that says it's deploying
   /// or that it failed decides the preview's state, and one that skipped the build changes nothing.
   public static func from(
-    _ deployments: [(environment: String, state: String?, url: String?)],
-    statuses: [(context: String, state: String, description: String?)] = []
+    _ deployments: [(environment: String, state: String?, url: String?, at: Date?)],
+    statuses: [(context: String, state: String, description: String?, at: Date?)] = []
   ) -> [PreviewDeploy] {
     var latest: [String: PreviewDeploy] = [:]
     var order: [String] = []
@@ -502,7 +508,8 @@ public struct PreviewDeploy: Codable, Hashable, Sendable {
       let url = deployment.url.flatMap(URL.init(string:)).flatMap {
         $0.scheme == "https" ? $0 : nil
       }
-      latest[name] = PreviewDeploy(name: name, state: state, url: state == .ready ? url : nil)
+      latest[name] = PreviewDeploy(
+        name: name, state: state, url: state == .ready ? url : nil, since: deployment.at)
     }
     for status in statuses {
       guard let match = status.context.firstMatch(of: /^Vercel\s*[–—-]\s*(.+)$/) else { continue }
@@ -515,7 +522,7 @@ public struct PreviewDeploy: Codable, Hashable, Sendable {
       guard let state else { continue }
       let name = String(match.1)
       if latest[name] == nil { order.append(name) }
-      latest[name] = PreviewDeploy(name: name, state: state)
+      latest[name] = PreviewDeploy(name: name, state: state, since: status.at)
     }
     return order.compactMap { latest[$0] }
   }
