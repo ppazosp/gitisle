@@ -411,12 +411,13 @@ struct PreviewChip: View {
   /// A globe in the preview's colour: blue ready, amber building, red failed; with a count
   /// when several projects deployed.
   private func globe(_ color: Color, count: Int? = nil) -> some View {
-    HStack(spacing: 2) {
-      GlyphView(glyph: .globe, size: 11.5)
+    HStack(spacing: 3) {
+      // The checks ring's size, so the two controls side by side match.
+      GlyphView(glyph: .globe, size: 13)
         .foregroundStyle(color.opacity(hovered ? 1 : 0.85))
       if let count {
-        // Grey, like the checks' count beside it.
-        Text("\(count)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
+        // Grey and the same type as the checks' count beside it.
+        Text("\(count)").font(.system(size: 10.5, weight: .medium)).monospacedDigit()
           .foregroundStyle(.secondary)
       }
     }
