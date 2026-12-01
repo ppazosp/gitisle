@@ -806,52 +806,34 @@ private struct BoardView: View {
   @State private var expanded: Set<PRGroup> = []
 
   var body: some View {
-    Group {
-      if store.github != nil && store.sections.isEmpty {
-        ActivityEmptyState(store: store)
-          .padding(activityListInsets)
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            contentHeight = $0
-          }
-      } else {
-        HStack(alignment: .top, spacing: 10) {
-          ForEach(columns) { section in
-            let piles = PRStacks.piles(section.pullRequests, links: store.stackLinks)
-            let visible = piles.prefix(
-              expanded.contains(section.group) ? piles.count : activityPreviewLimit)
-            // Even one card from each of these piles fills a tall column.
-            let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
-            MeasuredColumn(fixedHeight: fixedHeight) {
-              column(section, piles: visible, hidden: piles.count - visible.count)
-                .padding(.top, 10).padding(.bottom, 4)
-            } onHeight: { height in
-              var next = heights
-              next[section.group] = height
-              heights = next
-              report(next)
-            }
-            .frame(maxWidth: .infinity)
-            .transition(.opacity)
-          }
+    // Every state the filters show keeps its column, even with no PRs in it.
+    HStack(alignment: .top, spacing: 10) {
+      ForEach(store.sections) { section in
+        let piles = PRStacks.piles(section.pullRequests, links: store.stackLinks)
+        let visible = piles.prefix(
+          expanded.contains(section.group) ? piles.count : activityPreviewLimit)
+        // Even one card from each of these piles fills a tall column.
+        let fixedHeight = CGFloat(visible.count) * 60 >= heightLimit ? heightLimit : nil
+        MeasuredColumn(fixedHeight: fixedHeight) {
+          column(section, piles: visible, hidden: piles.count - visible.count)
+            .padding(.top, 10).padding(.bottom, 4)
+        } onHeight: { height in
+          var next = heights
+          next[section.group] = height
+          heights = next
+          report(next)
         }
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .transition(.opacity)
       }
     }
+    .padding(.horizontal, 16)
     .animation(Motion.snappy, value: store.sections)
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
-  private var columns: [PRSection] {
-    store.sections.sorted {
-      (PRGroup.boardOrder.firstIndex(of: $0.group) ?? 0)
-        < (PRGroup.boardOrder.firstIndex(of: $1.group) ?? 0)
-    }
-  }
-
-  /// The tallest visible column sets the island height. With no columns the empty state
-  /// reports its own height, so this must not overwrite it with zero.
+  /// The tallest visible column sets the island height. Before GitHub answers there are no
+  /// columns, so this must not overwrite the height with zero.
   private func report(_ heights: [PRGroup: CGFloat]) {
     let visible = Set(store.sections.map(\.group))
     guard let tallest = heights.filter({ visible.contains($0.key) }).values.max() else { return }

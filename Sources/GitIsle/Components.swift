@@ -132,9 +132,6 @@ extension AnyTransition {
 }
 
 extension PRGroup {
-  /// Board columns follow a PR's life from left to right.
-  static let boardOrder: [PRGroup] = [.draft, .open, .merging, .merged]
-
   var glyph: Glyph {
     switch self {
     case .open: .pullRequest
