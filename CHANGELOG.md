@@ -2,6 +2,13 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.3.11](https://github.com/ppazosp/gitisle/compare/v0.3.10...v0.3.11) (2026-12-01)
+
+
+### Bug Fixes
+
+* select all Activity statuses by default ([#86](https://github.com/ppazosp/gitisle/issues/86)) ([8a1506d](https://github.com/ppazosp/gitisle/commit/8a1506ddb778f4d5c9aab78f9bb79992f92b5bc7))
+
 ## [0.3.10](https://github.com/ppazosp/gitisle/compare/v0.3.9...v0.3.10) (2026-11-22)
 
 
