@@ -531,15 +531,12 @@ private struct StateChip: View {
       .font(.system(size: 11, weight: .semibold))
       .foregroundStyle(group.color)
       .padding(.horizontal, 8).padding(.vertical, 4)
+      // Selection is a fill, like the date and layout controls beside it: tinted when
+      // selected, none when not, and a faint tint on hover.
       .background(
-        capsule.fill(group.color.opacity(hovered ? 0.2 : 0.11))
+        capsule.fill(group.color.opacity(selected ? (hovered ? 0.26 : 0.2) : (hovered ? 0.1 : 0)))
       )
-      .overlay {
-        if selected {
-          capsule.strokeBorder(group.color.opacity(0.9), lineWidth: 1)
-        }
-      }
-      .opacity(dimmed && !hovered ? 0.58 : 1)
+      .opacity(dimmed && !hovered ? 0.5 : 1)
       .contentShape(capsule)
     }
     .buttonStyle(.plain)
