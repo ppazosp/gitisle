@@ -244,8 +244,7 @@ private struct MorePRsRow: View {
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
       .disabled(!hasHiddenPRs && store.githubRefreshing)
-      .hint(
-        hasHiddenPRs ? "Show more loaded pull requests" : "Fetch more pull requests from GitHub")
+      .hint("Load more PRs")
       if !hasHiddenPRs, let error = store.morePRsError {
         Text(error).font(.system(size: 11)).foregroundStyle(Palette.attention)
           .lineLimit(2)
@@ -559,9 +558,7 @@ private struct StateChip: View {
   }
 
   private var helpText: String {
-    let state = group.label.lowercased()
-    let toggle = selected ? "Click to remove \(state)." : "Click to include \(state)."
-    return isolate == nil ? toggle : "\(toggle) Right-click to show only \(state)."
+    selected ? "Hide \(group.label.lowercased())" : "Show \(group.label.lowercased())"
   }
 }
 
@@ -734,7 +731,7 @@ struct PRRow: View {
         numberHovered = true
       }
     }
-    .hint("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -938,7 +935,7 @@ private struct BoardColumnHeader: View {
     .padding(.horizontal, 5).padding(.vertical, 3)
     .background(Capsule().fill(.white.opacity(0.08)))
     .fixedSize()
-    .hint("\(repo) · \(count) \(section.group.label.lowercased())")
+    .hint(repo)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
   }
@@ -1042,7 +1039,7 @@ private struct PRCard: View {
         numberHovered = true
       }
     }
-    .hint("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -1088,7 +1085,7 @@ private struct StackPile: View {
         }
       }
     }
-    .hint(fanned ? "" : "A stack of \(pile.count) PRs. Click to see them all.")
+    .hint(fanned ? "" : "Show stack")
   }
 }
 
@@ -1138,7 +1135,7 @@ private struct StackIcon: View {
           .fixedSize()
           .offset(x: 2, y: 3)
       }
-      .hint("A stack of \(pile.count) PRs. Click to open it.")
+      .hint("Open stack")
   }
 }
 
@@ -1171,7 +1168,7 @@ private struct StackCount: View {
     // The icon sits inside the text, on the same baseline as the number beside it.
     Text("\(Image(systemName: "square.stack.3d.up")) \(pile.count)").monospacedDigit()
       .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Self.color(pile))
-      .hint("A stack of \(pile.count) PRs")
+      .hint("Stack of \(pile.count)")
   }
 
   /// Red when any PR failed, has conflicts or was asked for changes; amber while any still

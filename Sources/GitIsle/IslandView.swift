@@ -884,7 +884,7 @@ private struct ExpandedIsland: View {
         options: ActivityWindow.allCases.map { ($0, $0.label) },
         selection: $store.activityWindow, fontSize: 11
       )
-      .hint("Activity date range")
+      .hint("Date range")
       LayoutToggle(layout: $store.activityLayout)
     }
     .padding(.horizontal, 28)

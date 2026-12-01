@@ -309,7 +309,7 @@ struct AccountChip: View {
     }
     .buttonStyle(.plain)
     .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
-    .hint("Signed in with the GitHub CLI. Opens your profile.")
+    .hint("Open GitHub profile")
     .accessibilityLabel("Signed in to GitHub as \(login)")
   }
 }

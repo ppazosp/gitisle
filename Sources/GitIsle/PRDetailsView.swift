@@ -321,7 +321,7 @@ private struct FilesColumn: View {
     Column {
       ColumnHeader(systemImage: "doc", title: "Files") {
         Text("\(details.changedFiles)").monospacedDigit()
-          .hint("\(details.changedFiles) files changed")
+          .hint("Files changed")
       }
     } rows: {
       ForEach(
@@ -493,7 +493,7 @@ private struct ChecksColumn: View {
         icon()
         Text("\(total)")
       }
-      .hint("\(total) \(total == 1 ? "check" : "checks") \(word)")
+      .hint("\(total) \(word)")
     }
   }
 }
@@ -536,7 +536,7 @@ private struct CheckRow: View {
     .buttonStyle(.plain)
     .disabled(check.url == nil)
     .onHover { hovered = $0 }
-    .hint(check.outcome == .failed ? "\(check.title) · open the log" : check.title)
+    .hint(check.outcome == .failed ? "Open log" : check.title)
   }
 
   private var time: String? {

@@ -379,7 +379,7 @@ struct PreviewChip: View {
       }
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
-      .hint("Open the \(preview.name) preview")
+      .hint("Open preview")
       .accessibilityLabel("Open the \(preview.name) preview")
     } else if ready.count > 1 {
       DropdownButton(id: "previews-\(pr.id)", trailing: true, opensOnHover: true) {
@@ -399,12 +399,12 @@ struct PreviewChip: View {
       }
       .fixedSize()
       .onHover { hovered = $0 }
-      .hint("Open a preview")
+      .hint("Open preview")
       .accessibilityLabel("Open a preview")
     } else if pr.previews?.contains(where: { $0.state == .building }) == true {
-      globe(Palette.merging).hint("A preview is deploying")
+      globe(Palette.merging).hint("Preview deploying")
     } else if pr.previews?.contains(where: { $0.state == .failed }) == true {
-      globe(Palette.failed).hint("A preview failed to deploy")
+      globe(Palette.failed).hint("Preview failed")
     }
   }
 
@@ -516,7 +516,8 @@ struct SectionHeader: View {
   }
 }
 
-/// What a control does, shown after the pointer rests on it, as a tooltip would be. The
+/// A control's name, such as "Copy branch", shown after the pointer rests on it, as a tooltip
+/// would be. The
 /// system's tooltips (`.help`) don't show in the island's panel, so the island draws its own.
 struct HintModifier: ViewModifier {
   let text: String
@@ -564,13 +565,12 @@ struct HintLayer: View {
         let size = proxy.size
         ZStack(alignment: .topLeading) {
           Color.clear
+          // A label, not a paragraph: one short line, as macOS tooltips are.
           Text(hint.text)
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.white.opacity(0.9))
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: 260, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 8).padding(.vertical, 5)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 7).padding(.vertical, 4)
             .background(
               RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.popover)
             )

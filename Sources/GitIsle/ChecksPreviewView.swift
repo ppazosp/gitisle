@@ -222,9 +222,9 @@ private struct PreviewLine: View {
 
   private var help: String {
     switch preview.state {
-    case .ready: "Open the \(preview.name) preview"
-    case .building: "The \(preview.name) preview is building"
-    case .failed: "The \(preview.name) preview failed"
+    case .ready: "Open preview"
+    case .building: "Preview deploying"
+    case .failed: "Preview failed"
     }
   }
 }
@@ -275,6 +275,6 @@ private struct CheckLine: View {
     .buttonStyle(.plain)
     .disabled(check.url == nil)
     .onHover { hovered = $0 }
-    .hint(check.url == nil ? check.title : "\(check.title) · open the log")
+    .hint(check.url == nil ? check.title : "Open log")
   }
 }
