@@ -907,27 +907,11 @@ private struct BoardColumnHeader: View {
 
   var body: some View {
     let repositories = Dictionary(grouping: section.pullRequests, by: \.repository)
+    // Busiest first, so the repositories that fit are the ones with the most PRs.
     let ordered = repositories.keys.sorted { lhs, rhs in
       let leftCount = repositories[lhs]?.count ?? 0
       let rightCount = repositories[rhs]?.count ?? 0
       return leftCount == rightCount ? lhs < rhs : leftCount > rightCount
-    }
-    let badges = HStack(spacing: 4) {
-      ForEach(ordered, id: \.self) { repo in
-        let pulls = repositories[repo] ?? []
-        HStack(spacing: 4) {
-          RepoAvatar(url: pulls.lazy.compactMap(\.ownerAvatar).first, size: 12)
-          Text("\(pulls.count)").monospacedDigit()
-        }
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(section.group.color)
-        .padding(.horizontal, 5).padding(.vertical, 3)
-        .background(Capsule().fill(section.group.color.opacity(0.13)))
-        .help("\(repo) · \(pulls.count) \(section.group.label.lowercased())")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-          "\(repo), \(pulls.count) \(section.group.label.lowercased()) pull requests")
-      }
     }
     HStack(spacing: 6) {
       HStack(spacing: 6) {
@@ -937,14 +921,55 @@ private struct BoardColumnHeader: View {
           .monospacedDigit().foregroundStyle(.white.opacity(0.35))
       }
       .fixedSize(horizontal: true, vertical: false)
+      // As many repositories as fit, then a "+N" for the rest; nothing is ever cut off.
       ViewThatFits(in: .horizontal) {
-        badges.fixedSize(horizontal: true, vertical: false)
-        ScrollView(.horizontal) { badges }
-          .scrollIndicators(.hidden)
+        ForEach(Array(stride(from: ordered.count, through: 0, by: -1)), id: \.self) { shown in
+          HStack(spacing: 4) {
+            ForEach(ordered.prefix(shown), id: \.self) { repo in
+              badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
+            }
+            if shown < ordered.count {
+              more(Array(ordered.dropFirst(shown)), repositories: repositories)
+            }
+          }
+        }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .frame(height: 20)
+  }
+
+  /// One repository's PRs in this column: its owner's avatar, its name and a count, in grey
+  /// so the column's title keeps the colour.
+  private func badge(_ repo: String, count: Int, owner pulls: [PullRequest]?) -> some View {
+    let name = repo.split(separator: "/").last.map(String.init) ?? repo
+    let label = "\(repo), \(count) \(section.group.label.lowercased()) pull requests"
+    return HStack(spacing: 4) {
+      RepoAvatar(url: pulls?.lazy.compactMap(\.ownerAvatar).first, size: 12)
+      Text(name).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+      Text("\(count)").monospacedDigit()
+    }
+    .font(.system(size: 10, weight: .semibold))
+    .foregroundStyle(.white.opacity(0.6))
+    .padding(.horizontal, 5).padding(.vertical, 3)
+    .background(Capsule().fill(.white.opacity(0.08)))
+    .fixedSize()
+    .help("\(repo) · \(count) \(section.group.label.lowercased())")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+  }
+
+  /// The repositories that didn't fit; hovering lists them.
+  private func more(_ hidden: [String], repositories: [String: [PullRequest]]) -> some View {
+    let lines = hidden.map { "\($0) · \(repositories[$0]?.count ?? 0)" }
+    return Text("+\(hidden.count)")
+      .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+      .foregroundStyle(.white.opacity(0.6))
+      .padding(.horizontal, 6).padding(.vertical, 3)
+      .background(Capsule().fill(.white.opacity(0.08)))
+      .fixedSize()
+      .help(lines.joined(separator: "\n"))
+      .accessibilityLabel("\(hidden.count) more repositories: \(hidden.joined(separator: ", "))")
   }
 }
 
