@@ -10,6 +10,8 @@ struct Dropdown {
     var systemImage: String?
     /// One of the app's own glyphs, in place of a system image.
     var glyph: Glyph?
+    /// The glyph's colour, such as the state an action leads to; grey when nil.
+    var tint: Color?
     /// A quiet value at the row's trailing edge, such as a count.
     var detail: String?
     var selected = false
@@ -130,7 +132,7 @@ struct DropdownMenu: View {
         ForEach(section.items) { item in
           PickerRow(selected: item.selected, checkable: dropdown.checkable) {
             if let glyph = item.glyph {
-              GlyphView(glyph: glyph, size: 12).foregroundStyle(.white.opacity(0.6))
+              GlyphView(glyph: glyph, size: 12).foregroundStyle(item.tint ?? .white.opacity(0.6))
                 .frame(width: 16)
             } else if let symbol = item.systemImage {
               Image(systemName: symbol).font(.system(size: 11, weight: .semibold))

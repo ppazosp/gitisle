@@ -70,6 +70,7 @@ struct IslandView: View {
         }
       }
     }
+    .overlay { HintLayer(store: store) }
     .environment(store)
     .padding(.horizontal, ear)
     .frame(width: size.width, height: size.height, alignment: .top)
@@ -559,7 +560,7 @@ private struct DismissButton: View {
     }
     .onChange(of: count) { if count < 2 { clears = false } }
     .onChange(of: shows) { withAnimation(Motion.snappy) { clears = shows && count > 1 } }
-    .help(clears ? "Clear all notifications" : "Dismiss")
+    .hint(clears ? "Clear all notifications" : "Dismiss")
     .accessibilityLabel(clears ? "Clear all \(count) notifications" : "Dismiss \(label)")
     .accessibilityAction(named: "Clear all") { clearAll() }
   }
@@ -883,7 +884,7 @@ private struct ExpandedIsland: View {
         options: ActivityWindow.allCases.map { ($0, $0.label) },
         selection: $store.activityWindow, fontSize: 11
       )
-      .help("Activity date range")
+      .hint("Activity date range")
       LayoutToggle(layout: $store.activityLayout)
     }
     .padding(.horizontal, 28)
@@ -1112,7 +1113,7 @@ private struct LayoutToggle: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(label)
+        .hint(label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
@@ -1159,7 +1160,7 @@ struct FooterButton: View {
     .buttonStyle(.plain)
     .foregroundStyle(tint ?? .white.opacity(hovered ? 0.9 : 0.55))
     .onHover { hovered = $0 }
-    .help(label)
+    .hint(label)
     .accessibilityLabel(label)
   }
 }
@@ -1237,7 +1238,7 @@ private struct PreviewButton: View {
           }
           .fixedSize()
           .foregroundStyle(.white.opacity(0.55))
-          .help("Previews")
+          .hint("Previews")
         }
       }
       .overlay(alignment: .bottomTrailing) {

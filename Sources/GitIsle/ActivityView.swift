@@ -244,7 +244,7 @@ private struct MorePRsRow: View {
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
       .disabled(!hasHiddenPRs && store.githubRefreshing)
-      .help(
+      .hint(
         hasHiddenPRs ? "Show more loaded pull requests" : "Fetch more pull requests from GitHub")
       if !hasHiddenPRs, let error = store.morePRsError {
         Text(error).font(.system(size: 11)).foregroundStyle(Palette.attention)
@@ -285,7 +285,7 @@ private struct RepositoryHeader: View {
             .foregroundStyle(group.color)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(Capsule().fill(group.color.opacity(0.13)))
-            .help("\(item.count) \(group.label.lowercased())")
+            .hint("\(item.count) \(group.label.lowercased())")
           }
         }
         GlyphView(glyph: .chevronDown, size: 12).foregroundStyle(.white.opacity(0.45))
@@ -345,7 +345,7 @@ struct StateFilterBar: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("Clear filters")
+        .hint("Clear filters")
         .accessibilityLabel("Clear filters")
         .transition(.opacity)
       }
@@ -548,7 +548,7 @@ private struct StateChip: View {
       }
     }
     .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
-    .help(helpText)
+    .hint(helpText)
     .accessibilityLabel("\(group.label), \(count)")
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     .accessibilityActions {
@@ -734,7 +734,7 @@ struct PRRow: View {
         numberHovered = true
       }
     }
-    .help("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -785,7 +785,7 @@ private struct PRNumberLink: View {
             withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
           }
-          .help("Open on GitHub")
+          .hint("Open on GitHub")
           .accessibilityElement()
           .accessibilityLabel("Open on GitHub")
           .accessibilityAddTraits(.isLink)
@@ -938,7 +938,7 @@ private struct BoardColumnHeader: View {
     .padding(.horizontal, 5).padding(.vertical, 3)
     .background(Capsule().fill(.white.opacity(0.08)))
     .fixedSize()
-    .help("\(repo) · \(count) \(section.group.label.lowercased())")
+    .hint("\(repo) · \(count) \(section.group.label.lowercased())")
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
   }
@@ -1042,7 +1042,7 @@ private struct PRCard: View {
         numberHovered = true
       }
     }
-    .help("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
+    .hint("Show \(pr.repository) #\(pr.number). ⌘-click opens it on GitHub.")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -1088,7 +1088,7 @@ private struct StackPile: View {
         }
       }
     }
-    .help(fanned ? "" : "A stack of \(pile.count) PRs. Click to see them all.")
+    .hint(fanned ? "" : "A stack of \(pile.count) PRs. Click to see them all.")
   }
 }
 
@@ -1138,7 +1138,7 @@ private struct StackIcon: View {
           .fixedSize()
           .offset(x: 2, y: 3)
       }
-      .help("A stack of \(pile.count) PRs. Click to open it.")
+      .hint("A stack of \(pile.count) PRs. Click to open it.")
   }
 }
 
@@ -1158,7 +1158,7 @@ private struct FoldStack: View {
       .padding(.horizontal, 8).padding(.vertical, 3).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help("Fold the stack")
+    .hint("Fold the stack")
   }
 }
 
@@ -1171,7 +1171,7 @@ private struct StackCount: View {
     // The icon sits inside the text, on the same baseline as the number beside it.
     Text("\(Image(systemName: "square.stack.3d.up")) \(pile.count)").monospacedDigit()
       .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Self.color(pile))
-      .help("A stack of \(pile.count) PRs")
+      .hint("A stack of \(pile.count) PRs")
   }
 
   /// Red when any PR failed, has conflicts or was asked for changes; amber while any still

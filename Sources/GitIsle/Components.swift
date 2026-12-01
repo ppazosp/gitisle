@@ -379,7 +379,7 @@ struct PreviewChip: View {
       }
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
-      .help("Open the \(preview.name) preview")
+      .hint("Open the \(preview.name) preview")
       .accessibilityLabel("Open the \(preview.name) preview")
     } else if ready.count > 1 {
       DropdownButton(id: "previews-\(pr.id)", trailing: true, opensOnHover: true) {
@@ -399,12 +399,12 @@ struct PreviewChip: View {
       }
       .fixedSize()
       .onHover { hovered = $0 }
-      .help("Open a preview")
+      .hint("Open a preview")
       .accessibilityLabel("Open a preview")
     } else if pr.previews?.contains(where: { $0.state == .building }) == true {
-      globe(Palette.merging).help("A preview is deploying")
+      globe(Palette.merging).hint("A preview is deploying")
     } else if pr.previews?.contains(where: { $0.state == .failed }) == true {
-      globe(Palette.failed).help("A preview failed to deploy")
+      globe(Palette.failed).hint("A preview failed to deploy")
     }
   }
 
@@ -513,5 +513,87 @@ struct SectionHeader: View {
       Spacer(minLength: 0)
     }
     .padding(.top, 14).padding(.bottom, 4).padding(.horizontal, 8)
+  }
+}
+
+/// What a control does, shown after the pointer rests on it, as a tooltip would be. The
+/// system's tooltips (`.help`) don't show in the island's panel, so the island draws its own.
+struct HintModifier: ViewModifier {
+  let text: String
+  @Environment(IslandStore.self) private var store: IslandStore?
+  @State private var frame: CGRect = .zero
+  @State private var hovering = false
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .named(ChecksPreview.space))
+      } action: {
+        frame = $0
+      }
+      .onHover { inside in
+        hovering = inside
+        if !inside { store?.hideHint(text) }
+      }
+      .task(id: hovering) {
+        guard hovering else { return }
+        do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
+        guard hovering, frame != .zero else { return }
+        store?.showHint(text, at: frame)
+      }
+      // A click acts, so the hint has done its job.
+      .simultaneousGesture(TapGesture().onEnded { store?.hideHint(text) })
+      .onDisappear { store?.hideHint(text) }
+      .accessibilityHint(text)
+  }
+}
+
+extension View {
+  /// Hover text for a control, drawn by the island.
+  func hint(_ text: String) -> some View { modifier(HintModifier(text: text)) }
+}
+
+/// Draws the current hint under its control, or over it at the island's bottom edge, kept
+/// inside the island. It never takes a click.
+struct HintLayer: View {
+  let store: IslandStore
+
+  var body: some View {
+    GeometryReader { proxy in
+      if let hint = store.hint {
+        let size = proxy.size
+        ZStack(alignment: .topLeading) {
+          Color.clear
+          Text(hint.text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white.opacity(0.9))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: 260, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(
+              RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.popover)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.hairline)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
+            .alignmentGuide(.leading) { d in
+              let x = hint.anchor.midX - d.width / 2
+              return -min(max(x, 8), size.width - d.width - 8)
+            }
+            .alignmentGuide(.top) { d in
+              let below = hint.anchor.maxY + 6
+              let y = below + d.height > size.height - 6 ? hint.anchor.minY - 6 - d.height : below
+              return -y
+            }
+            .transition(.opacity)
+            .id(hint)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+      }
+    }
+    .animation(.easeOut(duration: 0.12), value: store.hint)
   }
 }

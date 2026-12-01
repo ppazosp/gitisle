@@ -81,7 +81,7 @@ struct PRDetailsView: View {
           url: details?.authorAvatar ?? pr.authorAvatar, size: 22, circular: true,
           name: details?.author ?? pr.author
         )
-        .help(details?.author ?? pr.author ?? "")
+        .hint(details?.author ?? pr.author ?? "")
         Text(pr.title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
           .textSelection(.enabled)
@@ -96,19 +96,19 @@ struct PRDetailsView: View {
               .foregroundStyle(.white.opacity(0.35))
             BranchChip(name: base)
           }
-          .help("\(head) into \(base)")
+          .hint("\(head) into \(base)")
         }
         if let created = details?.createdAt ?? pr.createdAt {
-          Meta(glyph: .clock) { Text(Format.age(created)) }.help("Opened")
+          Meta(glyph: .clock) { Text(Format.age(created)) }.hint("Opened")
         }
         if let additions, let deletions {
           (Text("+\(additions)").foregroundStyle(Palette.open)
             + Text(" −\(deletions)").foregroundStyle(Palette.failed))
             .font(.system(size: 11, design: .monospaced)).fixedSize()
         }
-        if let commits { Meta(glyph: .commit) { Text("\(commits)") }.help("Commits") }
+        if let commits { Meta(glyph: .commit) { Text("\(commits)") }.hint("Commits") }
         if let details {
-          Meta(glyph: .comment) { Text("\(details.commentCount)") }.help("Comments")
+          Meta(glyph: .comment) { Text("\(details.commentCount)") }.hint("Comments")
             .transition(.opacity)
         }
         Spacer(minLength: 8)
@@ -185,7 +185,7 @@ private struct Reviewers: View {
                   .background(Circle().fill(.black).padding(-1.5))
                   .offset(x: 2, y: 2)
               }
-              .help("\(person.name) · \(person.label)")
+              .hint("\(person.name) · \(person.label)")
               .zIndex(Double(-index))
           }
         }
@@ -219,7 +219,7 @@ private struct StackStrip: View {
         if chain.count > 1 {
           HStack(spacing: 8) {
             Image(systemName: "square.stack.3d.up").font(.system(size: 11, weight: .medium))
-              .foregroundStyle(.white.opacity(0.5)).help("Stack")
+              .foregroundStyle(.white.opacity(0.5)).hint("Stack")
             ScrollView(.horizontal) {
               HStack(spacing: 6) {
                 ForEach(Array(chain.enumerated()), id: \.element.id) { index, member in
@@ -272,7 +272,7 @@ private struct StackChip: View {
     .buttonStyle(.plain)
     .disabled(current)
     .onHover { hovered = $0 }
-    .help(pr.title)
+    .hint(pr.title)
   }
 }
 
@@ -321,6 +321,7 @@ private struct FilesColumn: View {
     Column {
       ColumnHeader(systemImage: "doc", title: "Files") {
         Text("\(details.changedFiles)").monospacedDigit()
+          .hint("\(details.changedFiles) files changed")
       }
     } rows: {
       ForEach(
@@ -390,7 +391,7 @@ private struct FolderRow: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
-    .help(name)
+    .hint(name)
   }
 }
 
@@ -421,7 +422,7 @@ private struct FileRow: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
-    .help(file.path)
+    .hint(file.path)
   }
 }
 
@@ -481,10 +482,18 @@ private struct ChecksColumn: View {
   ) -> some View {
     let total = checks.count { $0.outcome == outcome }
     if total > 0 {
+      let word =
+        switch outcome {
+        case .failed: "failed"
+        case .running: "running"
+        case .passed: "passed"
+        case .skipped: "skipped"
+        }
       HStack(spacing: 4) {
         icon()
         Text("\(total)")
       }
+      .hint("\(total) \(total == 1 ? "check" : "checks") \(word)")
     }
   }
 }
@@ -527,7 +536,7 @@ private struct CheckRow: View {
     .buttonStyle(.plain)
     .disabled(check.url == nil)
     .onHover { hovered = $0 }
-    .help(check.outcome == .failed ? "\(check.title) · open the log" : check.title)
+    .hint(check.outcome == .failed ? "\(check.title) · open the log" : check.title)
   }
 
   private var time: String? {
@@ -583,9 +592,9 @@ private struct FileDiffView: View {
           .foregroundStyle(.white.opacity(0.5)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Back to the files")
+        .hint("Back to the files")
         Text(file.name).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
-          .truncationMode(.middle).help(file.path)
+          .truncationMode(.middle).hint(file.path)
         Rectangle().fill(Palette.hairline).frame(height: 1)
         (Text("+\(file.additions)").foregroundStyle(Palette.open)
           + Text(" −\(file.deletions)").foregroundStyle(Palette.failed))
@@ -873,6 +882,6 @@ private struct LayoutButton: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
-    .help(label)
+    .hint(label)
   }
 }

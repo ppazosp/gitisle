@@ -206,7 +206,7 @@ private struct PreviewLine: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
-    .help(help)
+    .hint(help)
     .accessibilityLabel(help)
   }
 
@@ -275,6 +275,6 @@ private struct CheckLine: View {
     .buttonStyle(.plain)
     .disabled(check.url == nil)
     .onHover { hovered = $0 }
-    .help(check.url == nil ? check.title : "\(check.title) · open the log")
+    .hint(check.url == nil ? check.title : "\(check.title) · open the log")
   }
 }
