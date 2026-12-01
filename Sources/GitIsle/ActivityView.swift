@@ -966,7 +966,8 @@ private struct BoardColumnHeader: View {
           id: "repos", title: nil,
           items: hidden.map { repo in
             Dropdown.Item(
-              id: repo, title: "\(repo) · \(repositories[repo]?.count ?? 0)", glyph: .repo
+              id: repo, title: repo, glyph: .repo,
+              detail: "\(repositories[repo]?.count ?? 0)"
             ) {
               if let url = URL(string: "https://github.com/\(repo)/pulls") {
                 NSWorkspace.shared.open(url)
