@@ -71,10 +71,10 @@ struct SettingsView: View {
       }
       HStack(spacing: 12) {
         if let error = store.persistenceError ?? store.loginItemError {
-          Text(error).font(.system(size: 11)).foregroundStyle(Palette.failed).lineLimit(2)
+          Text(error).font(.system(size: 12)).foregroundStyle(Palette.failed).lineLimit(2)
         } else {
           Text("Changes save automatically.")
-            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.35))
+            .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.35))
         }
         Spacer()
         Button("Run setup again") {
@@ -82,7 +82,7 @@ struct SettingsView: View {
           applyNow()
           withAnimation(Motion.snappy) { store.startOnboarding() }
         }
-        .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
       }
       .padding(.horizontal, 20).padding(.vertical, 10)
       .onGeometryChange(for: CGFloat.self) {
@@ -132,7 +132,7 @@ struct SettingsView: View {
       Text(
         "While a PR is active, GitIsle uses about \(budgetShare)% of your shared hourly GitHub API budget."
       )
-      .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4))
+      .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4))
       .fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -211,7 +211,7 @@ struct SettingsView: View {
   private func notificationHeading(_ title: String) -> some View {
     HStack(spacing: 8) {
       Text(title)
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: 12.5, weight: .medium))
         .foregroundStyle(.white.opacity(0.62))
         .accessibilityAddTraits(.isHeader)
       Rectangle().fill(Palette.hairline).frame(height: 1)
@@ -300,7 +300,7 @@ struct AccountChip: View {
         Text(verbatim: "@\(login)").font(.system(size: 12, weight: .semibold))
           .foregroundStyle(.white)
         Image(systemName: "checkmark.seal.fill")
-          .font(.system(size: 11)).foregroundStyle(Palette.open)
+          .font(.system(size: 12)).foregroundStyle(Palette.open)
       }
       .padding(.leading, 3).padding(.trailing, 10).padding(.vertical, 3)
       .background(Capsule().fill(.white.opacity(hovered ? 0.1 : 0.06)))
@@ -335,7 +335,7 @@ private struct NotificationEventRow: View {
       .overlay {
         if isOn {
           Image(systemName: "checkmark")
-            .font(.system(size: 8, weight: .semibold))
+            .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(.white)
         }
       }
@@ -347,7 +347,7 @@ private struct NotificationEventRow: View {
       isOn.toggle()
     } label: {
       HStack(spacing: 8) {
-        GlyphView(glyph: glyph, size: 12)
+        GlyphView(glyph: glyph, size: 13)
           .foregroundStyle(color.opacity(isOn ? 1 : 0.65))
           .frame(width: 15, height: 14)
         Text(label)
@@ -431,7 +431,7 @@ private struct DelaySlider: View {
       Slider(value: $value, in: range, step: 0.05).controlSize(.small)
         .frame(minWidth: 60, maxWidth: 130)
       Text("\(Int((value * 1000).rounded())) ms").monospacedDigit()
-        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
         .frame(width: 50, alignment: .trailing)
     }
   }
@@ -448,7 +448,7 @@ struct IslandSwitchStyle: ToggleStyle {
     } label: {
       Capsule()
         .fill(configuration.isOn ? Color(nsColor: .systemBlue) : .white.opacity(0.16))
-        .frame(width: 30, height: 18)
+        .frame(width: 34, height: 20)
         .overlay(alignment: configuration.isOn ? .trailing : .leading) {
           Circle().fill(.white).padding(2)
             .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
@@ -466,7 +466,7 @@ struct NotificationsBlockedNote: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       Text("macOS didn't allow notifications. Turn them on for GitIsle in System Settings.")
-        .font(.system(size: 11)).foregroundStyle(Palette.attention)
+        .font(.system(size: 12)).foregroundStyle(Palette.attention)
         .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)
       Button("Open") {
@@ -478,7 +478,7 @@ struct NotificationsBlockedNote: View {
         }
       }
       .buttonStyle(.plain)
-      .font(.system(size: 11, weight: .semibold))
+      .font(.system(size: 12, weight: .semibold))
       .foregroundStyle(.white.opacity(0.85))
     }
   }
@@ -514,7 +514,7 @@ private struct DisplayPicker: View {
       WhenOpen { open in
         HStack(spacing: 6) {
           Text(screens.first { $0.id == displayID }?.name ?? "Automatic").lineLimit(1)
-          Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold))
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 9.5, weight: .bold))
             .foregroundStyle(.white.opacity(0.5))
         }
         .font(.system(size: 12, weight: .medium))

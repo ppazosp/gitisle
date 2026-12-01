@@ -47,7 +47,7 @@ struct PRDetailsView: View {
             .transition(.opacity)
           }
         } else if let error = store.detailsError {
-          Text(error).font(.system(size: 11.5)).foregroundStyle(Palette.attention)
+          Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
             .multilineTextAlignment(.center).textSelection(.enabled).padding(.horizontal, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -90,9 +90,9 @@ struct PRDetailsView: View {
         if !head.isEmpty {
           // Each branch shortens on its own, sharing the room, so the arrow always shows.
           HStack(spacing: 5) {
-            GlyphView(glyph: .branch, size: 12)
+            GlyphView(glyph: .branch, size: 13)
             BranchChip(name: head)
-            Image(systemName: "arrow.right").font(.system(size: 8.5, weight: .bold))
+            Image(systemName: "arrow.right").font(.system(size: 9.5, weight: .bold))
               .foregroundStyle(.white.opacity(0.35))
             BranchChip(name: base)
           }
@@ -104,7 +104,7 @@ struct PRDetailsView: View {
         if let additions, let deletions {
           (Text("+\(additions)").foregroundStyle(Palette.open)
             + Text(" −\(deletions)").foregroundStyle(Palette.failed))
-            .font(.system(size: 11, design: .monospaced)).fixedSize()
+            .font(.system(size: 12, design: .monospaced)).fixedSize()
         }
         if let commits { Meta(glyph: .commit) { Text("\(commits)") }.hint("Commits") }
         if let details {
@@ -117,7 +117,7 @@ struct PRDetailsView: View {
       .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: details != nil)
       // As tall as the reviewers' faces, so the line doesn't grow when they load.
       .frame(minHeight: 20)
-      .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5))
+      .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.5))
       StackStrip(store: store, pr: pr)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +129,7 @@ private struct BranchChip: View {
   let name: String
 
   var body: some View {
-    Text(verbatim: name).font(.system(size: 11, design: .monospaced)).lineLimit(1)
+    Text(verbatim: name).font(.system(size: 12, design: .monospaced)).lineLimit(1)
       .truncationMode(.middle)
   }
 }
@@ -143,9 +143,9 @@ private struct Meta<Value: View>: View {
   var body: some View {
     HStack(spacing: 5) {
       if let glyph {
-        GlyphView(glyph: glyph, size: 12)
+        GlyphView(glyph: glyph, size: 13)
       } else if let systemImage {
-        Image(systemName: systemImage).font(.system(size: 10.5, weight: .medium))
+        Image(systemName: systemImage).font(.system(size: 11.5, weight: .medium))
       }
       value
     }
@@ -190,7 +190,7 @@ private struct Reviewers: View {
           }
         }
         if people.count > 5 {
-          Text("+\(people.count - 5)").font(.system(size: 10.5)).monospacedDigit()
+          Text("+\(people.count - 5)").font(.system(size: 11.5)).monospacedDigit()
         }
       }
     }
@@ -218,13 +218,13 @@ private struct StackStrip: View {
       VStack(alignment: .leading, spacing: 6) {
         if chain.count > 1 {
           HStack(spacing: 8) {
-            Image(systemName: "square.stack.3d.up").font(.system(size: 11, weight: .medium))
+            Image(systemName: "square.stack.3d.up").font(.system(size: 12, weight: .medium))
               .foregroundStyle(.white.opacity(0.5)).hint("Stack")
             ScrollView(.horizontal) {
               HStack(spacing: 6) {
                 ForEach(Array(chain.enumerated()), id: \.element.id) { index, member in
                   if index > 0 {
-                    Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold))
+                    Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold))
                       .foregroundStyle(.white.opacity(0.3))
                   }
                   StackChip(pr: member, current: member.id == pr.id) {
@@ -240,7 +240,7 @@ private struct StackStrip: View {
           Text(
             "#\(merged.number) merged, but this PR still targets its branch. Retarget it or rebase it onto \(merged.baseRefName ?? "the base branch")."
           )
-          .font(.system(size: 11)).foregroundStyle(Palette.attention)
+          .font(.system(size: 12)).foregroundStyle(Palette.attention)
           .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -257,13 +257,13 @@ private struct StackChip: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
-        GlyphView(glyph: pr.glyph, size: 11).foregroundStyle(pr.glyphColor)
+        GlyphView(glyph: pr.glyph, size: 12).foregroundStyle(pr.glyphColor)
         Text(verbatim: "#\(pr.number)").monospacedDigit()
         if pr.state == "OPEN", let summary = pr.checkSummary, summary.failed > 0 {
-          GlyphView(glyph: .failFill, size: 10).foregroundStyle(Palette.failed)
+          GlyphView(glyph: .failFill, size: 11).foregroundStyle(Palette.failed)
         }
       }
-      .font(.system(size: 11, weight: current ? .semibold : .medium))
+      .font(.system(size: 12, weight: current ? .semibold : .medium))
       .foregroundStyle(.white.opacity(current ? 1 : 0.7))
       .padding(.horizontal, 8).padding(.vertical, 3)
       .background(Capsule().fill(.white.opacity(current ? 0.16 : hovered ? 0.11 : 0.06)))
@@ -284,12 +284,12 @@ private struct ColumnHeader<Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Image(systemName: systemImage).font(.system(size: 11, weight: .medium))
+      Image(systemName: systemImage).font(.system(size: 12, weight: .medium))
       Text(title)
       Rectangle().fill(Palette.hairline).frame(height: 1)
       trailing
     }
-    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
+    .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
     .frame(height: PRDetailsView.columnHeaderHeight)
   }
 }
@@ -348,9 +348,9 @@ private struct FilesColumn: View {
         } label: {
           HStack(spacing: 6) {
             Text("\(details.changedFiles - details.files.count) more on GitHub")
-            Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold))
+            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
           }
-          .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+          .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
           .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight, alignment: .leading)
           .padding(.leading, 23).contentShape(Rectangle())
         }
@@ -376,10 +376,10 @@ private struct FolderRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 6) {
-        Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
+        Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold))
           .foregroundStyle(.white.opacity(hovered ? 0.7 : 0.4))
           .rotationEffect(.degrees(folded ? 0 : 90)).frame(width: 10)
-        Image(systemName: "folder").font(.system(size: 11.5))
+        Image(systemName: "folder").font(.system(size: 12.5))
           .foregroundStyle(.white.opacity(0.45))
         Text(name).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
           .lineLimit(1).truncationMode(.middle)
@@ -411,8 +411,8 @@ private struct FileRow: View {
         Spacer(minLength: 8)
         (Text("+\(file.additions)").foregroundStyle(Palette.open)
           + Text(" −\(file.deletions)").foregroundStyle(Palette.failed))
-          .font(.system(size: 10.5, design: .monospaced)).fixedSize()
-        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+          .font(.system(size: 11.5, design: .monospaced)).fixedSize()
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
           .foregroundStyle(.white.opacity(hovered ? 0.7 : 0.3))
       }
       // A file's icon lines up with its sibling folders' icons, past their chevrons.
@@ -454,18 +454,18 @@ private struct ChecksColumn: View {
       ColumnHeader(systemImage: "checkmark.circle", title: "Checks") {
         HStack(spacing: 8) {
           count(checks, .failed) {
-            GlyphView(glyph: .failFill, size: 12).foregroundStyle(Palette.failed)
+            GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
           }
           count(checks, .running) { RunningRing(size: 11) }
           count(checks, .passed) {
-            GlyphView(glyph: .checkFill, size: 12).foregroundStyle(Palette.open)
+            GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
           }
         }
         .monospacedDigit()
       }
     } rows: {
       if checks.isEmpty {
-        Text("No checks on the latest commit").font(.system(size: 11.5))
+        Text("No checks on the latest commit").font(.system(size: 12.5))
           .foregroundStyle(.white.opacity(0.45))
           .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight, alignment: .leading)
       }
@@ -522,11 +522,11 @@ private struct CheckRow: View {
           .foregroundStyle(.white.opacity(check.outcome == .skipped ? 0.45 : 0.9)).lineLimit(1)
         Spacer(minLength: 8)
         if let time {
-          Text(time).font(.system(size: 11)).monospacedDigit()
+          Text(time).font(.system(size: 12)).monospacedDigit()
             .foregroundStyle(.white.opacity(0.4))
         }
         if check.outcome == .failed, check.url != nil {
-          Image(systemName: "text.alignleft").font(.system(size: 10.5, weight: .medium))
+          Image(systemName: "text.alignleft").font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
         }
       }
@@ -584,9 +584,9 @@ private struct FileDiffView: View {
           withAnimation(Motion.snappy) { store.closeFile() }
         } label: {
           HStack(spacing: 8) {
-            Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+            Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
             Text("Files")
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
               .foregroundStyle(.white.opacity(0.35))
           }
           .foregroundStyle(.white.opacity(0.5)).contentShape(Rectangle())
@@ -598,7 +598,7 @@ private struct FileDiffView: View {
         Rectangle().fill(Palette.hairline).frame(height: 1)
         (Text("+\(file.additions)").foregroundStyle(Palette.open)
           + Text(" −\(file.deletions)").foregroundStyle(Palette.failed))
-          .font(.system(size: 11, design: .monospaced)).fixedSize()
+          .font(.system(size: 12, design: .monospaced)).fixedSize()
         HStack(spacing: 2) {
           LayoutButton(systemImage: "rectangle", label: "One column", on: layout == .unified) {
             layout = .unified
@@ -625,13 +625,13 @@ private struct FileDiffView: View {
     if let patch = store.openFilePatch() {
       if patch.isEmpty {
         Text("GitHub shows no diff for this file. It may be binary or too large.")
-          .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
+          .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
           .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
       } else {
         DiffLines(lines: Diff.lines(patch), split: layout == .split)
       }
     } else if let error = store.patchError {
-      Text(error).font(.system(size: 11.5)).foregroundStyle(Palette.attention)
+      Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
     } else {
       HStack(spacing: 8) {
@@ -705,7 +705,7 @@ private struct HunkRow: View {
 
   var body: some View {
     Text(line.text).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
-      .font(.system(size: 11, design: .monospaced))
+      .font(.system(size: 12, design: .monospaced))
       .padding(.leading, 66).padding(.vertical, 2).padding(.trailing, 10)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(DiffStyle.background(.hunk))
@@ -729,7 +729,7 @@ private struct CodeLine: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .font(.system(size: 11, design: .monospaced))
+    .font(.system(size: 12, design: .monospaced))
     .padding(.vertical, 2).padding(.trailing, 10)
     .background(DiffStyle.background(line.kind))
   }
@@ -807,7 +807,7 @@ private struct LoadingColumns: View {
               HStack(spacing: 8) {
                 if summary.failed > 0 {
                   HStack(spacing: 4) {
-                    GlyphView(glyph: .failFill, size: 12).foregroundStyle(Palette.failed)
+                    GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
                     Text("\(summary.failed)")
                   }
                 }
@@ -819,7 +819,7 @@ private struct LoadingColumns: View {
                 }
                 if summary.passed > 0 {
                   HStack(spacing: 4) {
-                    GlyphView(glyph: .checkFill, size: 12).foregroundStyle(Palette.open)
+                    GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
                     Text("\(summary.passed)")
                   }
                 }
@@ -876,9 +876,9 @@ private struct LayoutButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: systemImage).font(.system(size: 11, weight: .medium))
+      Image(systemName: systemImage).font(.system(size: 12, weight: .medium))
         .foregroundStyle(.white.opacity(on ? 0.9 : hovered ? 0.6 : 0.35))
-        .frame(width: 22, height: 20).contentShape(Rectangle())
+        .frame(width: 28, height: 26).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }

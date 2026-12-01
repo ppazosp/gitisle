@@ -152,7 +152,7 @@ struct DropdownMenu: View {
         }
         if let title = section.title {
           Text(title)
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: 11.5, weight: .semibold))
             .foregroundStyle(.white.opacity(0.4))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: Dropdown.headerHeight, alignment: .bottomLeading)
@@ -162,10 +162,10 @@ struct DropdownMenu: View {
             if item.repository {
               RepoAvatar(url: item.avatar, size: 16).frame(width: 16)
             } else if let glyph = item.glyph {
-              GlyphView(glyph: glyph, size: 12).foregroundStyle(item.tint ?? .white.opacity(0.6))
+              GlyphView(glyph: glyph, size: 13).foregroundStyle(item.tint ?? .white.opacity(0.6))
                 .frame(width: 16)
             } else if let symbol = item.systemImage {
-              Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+              Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.6)).frame(width: 16)
             }
             Text(item.title).lineLimit(1).truncationMode(.middle)

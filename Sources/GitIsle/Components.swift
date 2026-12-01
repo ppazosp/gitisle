@@ -351,7 +351,7 @@ struct CheckBadge: View {
           CheckRing(summary: summary)
         }
       }
-      .font(.system(size: 10.5, weight: .medium)).monospacedDigit()
+      .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
       .anchorPreference(key: CheckBadgeBounds.self, value: .bounds) { $0 }
     } else if let checks = pr.checks {
       switch checks {
@@ -417,7 +417,7 @@ struct PreviewChip: View {
         .foregroundStyle(color.opacity(hovered || lit ? 1 : 0.85))
       if let count {
         // Grey and the same type as the checks' count beside it.
-        Text("\(count)").font(.system(size: 10.5, weight: .medium)).monospacedDigit()
+        Text("\(count)").font(.system(size: 11.5, weight: .medium)).monospacedDigit()
           .foregroundStyle(.secondary)
       }
     }
@@ -501,12 +501,12 @@ struct SectionHeader: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      if let glyph { GlyphView(glyph: glyph, size: 11).foregroundStyle(color) }
+      if let glyph { GlyphView(glyph: glyph, size: 12).foregroundStyle(color) }
       Text(title.uppercased())
-        .font(.system(size: 10, weight: .semibold)).tracking(0.6)
+        .font(.system(size: 11, weight: .semibold)).tracking(0.6)
         .foregroundStyle(.white.opacity(0.45))
       if let count {
-        Text("\(count)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
+        Text("\(count)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
           .foregroundStyle(.white.opacity(0.3))
           .contentTransition(.numericText(value: Double(count)))
       }
@@ -567,7 +567,7 @@ struct HintLayer: View {
           Color.clear
           // A label, not a paragraph: one short line, as macOS tooltips are.
           Text(hint.text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white.opacity(0.9))
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 4)

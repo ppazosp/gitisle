@@ -87,7 +87,7 @@ struct OnboardingFooter: View {
   var body: some View {
     HStack(spacing: 8) {
       Button("Skip setup") { store.finishOnboarding() }
-        .buttonStyle(.plain).font(.system(size: 11.5))
+        .buttonStyle(.plain).font(.system(size: 12.5))
         .foregroundStyle(.white.opacity(0.45))
         .opacity(isLast ? 0 : 1).disabled(isLast)
       Spacer()
@@ -155,14 +155,14 @@ private struct GitHubStep: View {
         }
       case .failed(let message):
         StepText("GitHub didn't answer. Check your connection; GitIsle keeps trying.")
-        Text(message).font(.system(size: 11)).foregroundStyle(Palette.attention)
+        Text(message).font(.system(size: 12)).foregroundStyle(Palette.attention)
           .lineLimit(3).textSelection(.enabled)
       }
       if !isConnected, store.githubConnection != nil {
         HStack(spacing: 6) {
           ProgressView().controlSize(.mini)
           Text("Checking again every few seconds")
-            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
         }
       }
     }
@@ -208,7 +208,7 @@ private struct NotificationsStep: View {
           }))
       if store.notificationsBlocked { NotificationsBlockedNote() }
       Text("Choose which changes to announce any time in Settings.")
-        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
     }
   }
 }
@@ -224,7 +224,7 @@ private struct LoginStep: View {
         isOn: Binding(get: { store.startsAtLogin }, set: { store.setStartsAtLogin($0) })
       )
       if let error = store.loginItemError {
-        Text(error).font(.system(size: 11)).foregroundStyle(Palette.failed).lineLimit(2)
+        Text(error).font(.system(size: 12)).foregroundStyle(Palette.failed).lineLimit(2)
       }
       StepText(
         "That's it. Hover the notch to open GitIsle; right-click it for Settings or to quit.")
@@ -257,7 +257,7 @@ private struct DisplayStep: View {
       }
       .frame(maxWidth: .infinity)
       Text("Change it any time in Settings.")
-        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
     }
   }
 
@@ -339,9 +339,9 @@ private struct ScreenCard: View {
           }
         }
         VStack(spacing: 2) {
-          Text(screen.name).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+          Text(screen.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
           Text(placeholder ? "Pick it later in Settings" : screen.isMain ? "Main display" : " ")
-            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+            .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
         }
         .frame(width: width + 18)
       }
@@ -381,7 +381,7 @@ private struct TuningStep: View {
               .foregroundStyle(.white.opacity(0.6)).frame(width: 18)
             Text(row.title).font(.system(size: 12.5, weight: .semibold))
               .frame(width: 110, alignment: .leading)
-            Text(row.detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.55))
+            Text(row.detail).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.55))
               .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
           }
@@ -391,7 +391,7 @@ private struct TuningStep: View {
       .padding(.horizontal, 12).padding(.vertical, 5)
       .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface))
       Text("Open Settings from the gear in the island's footer, or right-click the island.")
-        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
     }
   }
 }
@@ -417,7 +417,7 @@ private struct StepToggle: View {
     HStack(alignment: .top, spacing: 12) {
       VStack(alignment: .leading, spacing: 3) {
         Text(title).font(.system(size: 12.5, weight: .semibold))
-        Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5))
+        Text(detail).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.5))
           .fixedSize(horizontal: false, vertical: true)
       }
       Spacer(minLength: 12)
@@ -465,7 +465,7 @@ private struct CommandBox: View {
         }
       } label: {
         Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-          .font(.system(size: 11.5, weight: .medium))
+          .font(.system(size: 12.5, weight: .medium))
           .foregroundStyle(copied ? Palette.open : .white.opacity(0.8))
       }
       .buttonStyle(.plain)

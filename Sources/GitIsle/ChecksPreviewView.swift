@@ -162,12 +162,12 @@ struct ChecksPopover: View {
   private func header(_ checks: [Check]?) -> some View {
     HStack(spacing: 6) {
       Text(preview.queue ? "Merge queue" : "Checks")
-        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+        .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
       Spacer(minLength: 8)
       if let checks, !checks.isEmpty {
         let done = checks.count { $0.outcome != .running }
         Text("\(done) of \(checks.count) done")
-          .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(.white.opacity(0.35))
+          .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.35))
           .contentTransition(.numericText(value: Double(done)))
       }
     }
@@ -213,16 +213,16 @@ private struct PreviewLine: View {
     switch preview.state {
     case .ready:
       if let domain = preview.domain {
-        Text(domain).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+        Text(domain).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
           .foregroundStyle(.white.opacity(hovered ? 0.7 : 0.4))
       }
     case .building:
       if let since = preview.since {
-        Text(since, style: .timer).font(.system(size: 11)).monospacedDigit()
+        Text(since, style: .timer).font(.system(size: 12)).monospacedDigit()
           .foregroundStyle(Palette.merging.opacity(0.8)).fixedSize()
       }
     case .failed:
-      Text("Failed").font(.system(size: 11)).foregroundStyle(Palette.failed)
+      Text("Failed").font(.system(size: 12)).foregroundStyle(Palette.failed)
     }
   }
 
@@ -273,10 +273,10 @@ private struct CheckLine: View {
         Spacer(minLength: 8)
         if check.outcome == .running, let started = check.startedAt {
           // Counts up on its own while it runs.
-          Text(started, style: .timer).font(.system(size: 11)).monospacedDigit()
+          Text(started, style: .timer).font(.system(size: 12)).monospacedDigit()
             .foregroundStyle(Palette.merging.opacity(0.8)).fixedSize()
         } else if let seconds = check.duration {
-          Text(Format.duration(seconds)).font(.system(size: 11)).monospacedDigit()
+          Text(Format.duration(seconds)).font(.system(size: 12)).monospacedDigit()
             .foregroundStyle(.white.opacity(0.4))
         }
       }
