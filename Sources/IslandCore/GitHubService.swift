@@ -45,6 +45,12 @@ public actor GitHubService {
     status { contexts { context state description createdAt } }
     """
 
+  /// A comment's fields, for the page and for older comments.
+  private static let commentFields = """
+    author { login avatarUrl(size: 64) } bodyText createdAt url \(reactions)
+    """
+  private static let reactions = "reactionGroups { content reactors { totalCount } }"
+
   private let transport: (@Sendable (Data) async throws -> Data)?
   /// Answers REST requests by path instead of `gh`, for tests.
   private let restTransport: (@Sendable (String) async throws -> Data)?
@@ -466,7 +472,10 @@ public actor GitHubService {
 extension GitHubService {
   /// What the PR page shows, for about one point: description, reviews, files, the latest
   /// comments, and every check with its errors. Read when the page opens and while it stays open.
-  public func details(of pr: PullRequest) async throws -> PullRequestDetails {
+  /// `comments` is how many of the latest to read: a hundred, GitHub's most per request, when
+  /// a page first opens, so the whole thread is usually at hand; ten on each refresh after.
+  /// Both cost one point; the larger answer is only slower to download.
+  public func details(of pr: PullRequest, comments: Int = 10) async throws -> PullRequestDetails {
     let query = """
       query($id: ID!) {
         rateLimit { limit remaining resetAt }
@@ -481,8 +490,11 @@ extension GitHubService {
           reviewRequests(first: 10) { nodes { requestedReviewer {
             ... on User { login avatarUrl(size: 64) } ... on Team { name avatarUrl(size: 64) }
             ... on Bot { login avatarUrl(size: 64) } } } }
-          latestReviews(first: 10) { nodes { author { login avatarUrl(size: 64) } state submittedAt } }
-          comments { totalCount }
+          latestReviews(first: 10) { nodes {
+            author { login avatarUrl(size: 64) } state submittedAt bodyText url
+            \(Self.reactions) } }
+          comments(last: \(min(max(comments, 1), 100))) { totalCount pageInfo { hasPreviousPage startCursor } nodes {
+            \(Self.commentFields) } }
           commits(last: 1) { totalCount nodes { commit {
             \(Self.deployments)
             statusCheckRollup { contexts(first: 100) {
@@ -537,6 +549,12 @@ extension GitHubService {
         author: author, avatar: face(review["author"]), state: state,
         submittedAt: (review["submittedAt"] as? String).flatMap(Dates.parse))
     }
+    let comments = Self.comments(
+      conversation: nodes(node["comments"]), reviews: nodes(node["latestReviews"]))
+    let page = (node["comments"] as? [String: Any])?["pageInfo"] as? [String: Any]
+    let olderCursor =
+      page?["hasPreviousPage"] as? Bool == true
+      ? page?["startCursor"] as? String : nil
     let commits = node["commits"] as? [String: Any]
     let commit = nodes(commits).last?["commit"] as? [String: Any]
     let contexts = ((commit?["statusCheckRollup"] as? [String: Any])?["contexts"])
@@ -551,11 +569,74 @@ extension GitHubService {
       commitCount: commits?["totalCount"] as? Int ?? 0, requestedReviewers: requested,
       reviews: reviews,
       commentCount: (node["comments"] as? [String: Any])?["totalCount"] as? Int ?? 0,
-      checks: checks,
+      comments: comments, olderCommentsCursor: olderCursor, checks: checks,
       previews: commit.flatMap(previews) ?? [], actionState: actionState(node), fetchedAt: now)
   }
 
   /// What the page needs to offer its actions; nil when GitHub left the fields out.
+  /// The conversation's comments and each reviewer's latest note or verdict, merged by time.
+  /// A review that only commented, with nothing to say, adds nothing.
+  static func comments(conversation: [[String: Any]], reviews: [[String: Any]])
+    -> [PullRequestDetails.Comment]
+  {
+    let said = conversation.compactMap { comment($0, date: "createdAt", verdict: nil) }
+    let reviewed = reviews.compactMap { node -> PullRequestDetails.Comment? in
+      guard let state = node["state"] as? String else { return nil }
+      let verdict = ["APPROVED", "CHANGES_REQUESTED"].contains(state) ? state : nil
+      guard let review = comment(node, date: "submittedAt", verdict: verdict),
+        verdict != nil || !review.body.isEmpty
+      else { return nil }
+      return review
+    }
+    return PullRequestDetails.Comment.merge([], said + reviewed)
+  }
+
+  /// One comment or review from GitHub; nil without an author, or a comment with no text.
+  private static func comment(_ node: [String: Any], date: String, verdict: String?)
+    -> PullRequestDetails.Comment?
+  {
+    guard let user = node["author"] as? [String: Any], let login = user["login"] as? String
+    else { return nil }
+    let body = PullRequestDetails.Comment.tidy(node["bodyText"] as? String ?? "")
+    guard verdict != nil || !body.isEmpty else { return nil }
+    let reactions = (node["reactionGroups"] as? [[String: Any]] ?? []).compactMap {
+      group -> PullRequestDetails.Comment.Reaction? in
+      let count = (group["reactors"] as? [String: Any])?["totalCount"] as? Int ?? 0
+      guard count > 0, let content = group["content"] as? String,
+        let emoji = PullRequestDetails.Comment.Reaction.emoji(content)
+      else { return nil }
+      return .init(emoji: emoji, count: count)
+    }
+    return .init(
+      author: login, avatar: personAvatar(user["avatarUrl"]), body: body,
+      createdAt: (node[date] as? String).flatMap(Dates.parse), verdict: verdict,
+      url: (node["url"] as? String).flatMap(URL.init(string:)), reactions: reactions)
+  }
+
+  /// The comments before `cursor`, twenty at a time, and where the ones before those start.
+  public func olderComments(of pullRequestID: String, before cursor: String) async throws
+    -> (comments: [PullRequestDetails.Comment], cursor: String?)
+  {
+    let response = try await request(
+      query: """
+        query($id: ID!, $cursor: String!) {
+          rateLimit { limit remaining resetAt }
+          node(id: $id) { ... on PullRequest {
+            comments(last: 20, before: $cursor) {
+              pageInfo { hasPreviousPage startCursor } nodes { \(Self.commentFields) } }
+          } }
+        }
+        """, variables: ["id": pullRequestID, "cursor": cursor])
+    let node = (response["data"] as? [String: Any])?["node"] as? [String: Any]
+    let comments = node?["comments"] as? [String: Any]
+    let page = comments?["pageInfo"] as? [String: Any]
+    let nodes = comments?["nodes"] as? [[String: Any]] ?? []
+    return (
+      Self.comments(conversation: nodes, reviews: []),
+      page?["hasPreviousPage"] as? Bool == true ? page?["startCursor"] as? String : nil
+    )
+  }
+
   static func actionState(_ node: [String: Any]) -> PRActionState? {
     guard let state = node["state"] as? String, let draft = node["isDraft"] as? Bool,
       let head = node["headRefOid"] as? String
@@ -600,6 +681,18 @@ extension GitHubService {
     }
     let (query, variables) = action.mutation(pullRequestID: pr.id, state: state)
     _ = try await request(query: query, variables: variables)
+  }
+
+  /// Adds a comment to a PR's conversation, as you.
+  public func addComment(_ body: String, to pullRequestID: String) async throws {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    _ = try await request(
+      query: """
+        mutation($id: ID!, $body: String!) {
+          addComment(input: {subjectId: $id, body: $body}) { clientMutationId }
+        }
+        """, variables: ["id": pullRequestID, "body": text])
   }
 
   /// GitHub's background merge, for what its GraphQL calls turn down: a stacked PR's merge or

@@ -48,7 +48,8 @@ such as re-running a PR's failed checks. It never acts on its own, and never
 reviews, comments, or marks notifications as read.
 
 On a PR's page, click a branch name to copy it. When a PR has failed GitHub
-Actions jobs, **Re-run failed** in its checks runs them again, as on GitHub.
+Actions jobs, **Re-run failed** in its checks runs them again, as on GitHub. The latest comments
+and reviews sit under the checks, with a box to add one.
 
 The PR's number badge changes its state, with GitHub's own wording: **Ready for
 review** on a draft, then **Merge** (or **Add to merge queue** where the branch
