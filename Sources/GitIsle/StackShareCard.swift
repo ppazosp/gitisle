@@ -25,7 +25,8 @@ struct StackShareCard: View {
       stats: [
         .init(
           value: ShareCard.count(pullRequests.count),
-          label: pullRequests.count == 1 ? "PR merged" : "PRs merged", color: Palette.merged),
+          label: pullRequests.count == 1 ? "PR merged" : "PRs merged", color: Palette.merged,
+          glyph: .merge),
         .init(value: "+\(ShareCard.count(added))", label: "lines added", color: Palette.open),
         .init(value: "−\(ShareCard.count(removed))", label: "lines removed", color: Palette.failed),
       ])
@@ -40,16 +41,13 @@ struct StackShareCard: View {
     return owners.count == 1 ? owners.first ?? "" : "\(repos.count) repositories"
   }
 
-  /// "over 29 days", from the first merge to the last, both days counted; "in a day" for one.
+  /// "Nov 3 – Dec 1", the first merge to the last; one date when they all merged that day.
   private var span: String? {
     let dates = pullRequests.compactMap(\.mergedAt).sorted()
     guard let first = dates.first, let last = dates.last else { return nil }
-    let calendar = Calendar.current
-    let days =
-      (calendar.dateComponents(
-        [.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)
-      ).day ?? 0) + 1
-    return days == 1 ? "in a day" : "over \(days) days"
+    let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
+    if Calendar.current.isDate(first, inSameDayAs: last) { return first.formatted(day) }
+    return "\(first.formatted(day)) – \(last.formatted(day))"
   }
 
   /// The card as a PNG, at twice its size.
@@ -139,10 +137,13 @@ private struct ShoreBand: Shape {
       d -= arc
       return (CGPoint(x: outer.maxX, y: bottom - radius - d), CGVector(dx: 1, dy: 0))
     }
-    // Gentle on the sides, where the sand is thin; fuller along the bottom.
+    // An uneven coast, like the logo's: long swells every band shares, so sand, foam and
+    // shallows bulge together, plus a lumpier edge of each band's own. Wavelengths that don't
+    // divide each other keep the pattern from repeating along the card.
     func ripple(_ d: CGFloat) -> CGFloat {
-      let amplitude = 2 + reach * 0.045
-      return amplitude * (sin(d / 47 + seed) + 0.45 * sin(d / 19 + seed * 2.3))
+      let swell = sin(d / 211 + 0.6) + 0.7 * sin(d / 89 + 2.1) + 0.45 * sin(d / 53 + 4.0)
+      let own = sin(d / 37 + seed) + 0.6 * sin(d / 17 + seed * 2.3) + 0.3 * sin(d / 9 + seed * 3.1)
+      return (8 + reach * 0.06) * swell + (2.5 + reach * 0.03) * own
     }
     var path = Path()
     var d: CGFloat = 0

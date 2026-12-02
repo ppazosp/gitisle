@@ -10,6 +10,8 @@ struct IslandCard: View {
     let value: String
     let label: String
     var color: Color = .white
+    /// A mark before the value, such as the merged icon before a count of merged PRs.
+    var glyph: Glyph?
   }
 
   var repoImage: NSImage?
@@ -21,7 +23,7 @@ struct IslandCard: View {
   let title: String
   let author: String
   var authorImage: NSImage?
-  /// "merged after 3h 12m", or "over 29 days".
+  /// When: "merged Dec 1", or "Nov 3 – Dec 1".
   var byline: String?
   let stats: [Stat]
 
@@ -67,8 +69,11 @@ struct IslandCard: View {
         HStack(alignment: .lastTextBaseline, spacing: 52) {
           ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
             VStack(alignment: .leading, spacing: 4) {
-              Text(stat.value).font(.system(size: 38, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(stat.color)
+              HStack(spacing: 10) {
+                if let glyph = stat.glyph { GlyphView(glyph: glyph, size: 30) }
+                Text(stat.value).font(.system(size: 38, weight: .semibold)).monospacedDigit()
+              }
+              .foregroundStyle(stat.color)
               Text(stat.label).font(.system(size: 18)).foregroundStyle(.white.opacity(0.5))
             }
           }

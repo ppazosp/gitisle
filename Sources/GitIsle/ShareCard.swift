@@ -51,16 +51,12 @@ struct ShareCard: View {
     }
   }
 
-  /// "merged after 3h 12m", from opening to merging, or "opened 2h ago" for one still open.
+  /// "merged Dec 1", or "opened Nov 28" for one not merged.
   private var timing: String? {
+    let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
+    if let merged = pr.mergedAt { return "merged \(merged.formatted(day))" }
     guard let created = details.createdAt ?? pr.createdAt else { return nil }
-    if let merged = pr.mergedAt {
-      let seconds = merged.timeIntervalSince(created)
-      return "merged after "
-        + (seconds < 86_400 * 2 ? Format.duration(seconds) : "\(Int(seconds / 86_400)) days")
-    }
-    let age = Format.age(created)
-    return age == "now" ? "opened just now" : "opened \(age) ago"
+    return "opened \(created.formatted(day))"
   }
 
   /// The card as a PNG, at twice its size.
