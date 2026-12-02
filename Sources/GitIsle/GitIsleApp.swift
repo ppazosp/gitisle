@@ -14,6 +14,7 @@ import UserNotifications
       || CommandLine.arguments.contains("--banner") || CommandLine.arguments.contains("--event")
       || CommandLine.arguments.contains("--story") || CommandLine.arguments.contains("--share-card")
       || CommandLine.arguments.contains("--share-cards")
+      || CommandLine.arguments.contains("--share-cards-json")
       || CommandLine.arguments.contains("--showcase") || CommandLine.arguments.contains("--tour")
     let model = IslandStore(demo: demo)
     _store = State(initialValue: model)
@@ -115,6 +116,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } catch { exit(1) }
       }
       return
+    }
+    // `--share-cards-json <in.json> <out.png>` writes a card for the PRs a JSON file lists
+    // (number, title, repository, additions, deletions, mergedAt), to try it on real work.
+    if let index = arguments.firstIndex(of: "--share-cards-json"), arguments.count > index + 2 {
+      struct Entry: Decodable {
+        let number: Int
+        let title: String
+        let repository: String
+        let additions: Int
+        let deletions: Int
+        let mergedAt: String?
+      }
+      guard let data = FileManager.default.contents(atPath: arguments[index + 1]),
+        let entries = try? JSONDecoder().decode([Entry].self, from: data)
+      else { exit(1) }
+      let prs = entries.map { entry in
+        PullRequest(
+          id: "\(entry.repository)#\(entry.number)", number: entry.number,
+          repository: entry.repository, title: entry.title,
+          url: URL(string: "https://github.com/\(entry.repository)/pull/\(entry.number)")!,
+          state: "MERGED", mergedAt: entry.mergedAt.flatMap(Dates.parse),
+          additions: entry.additions, deletions: entry.deletions)
+      }
+      let environment = ProcessInfo.processInfo.environment
+      var images: [String: NSImage] = [:]
+      if let path = environment["GITISLE_CARD_AVATAR"], let image = NSImage(contentsOfFile: path) {
+        for pr in prs { images[pr.repository] = image }
+      }
+      let card = StackShareCard(
+        pullRequests: prs,
+        layout: environment["GITISLE_CARD_LAYOUT"].flatMap(StackShareCard.Layout.init) ?? .grid,
+        headline: environment["GITISLE_CARD_TITLE"], ownerImages: images)
+      guard let png = card.png() else { exit(1) }
+      do {
+        try png.write(to: URL(fileURLWithPath: arguments[index + 2]))
+        exit(0)
+      } catch { exit(1) }
     }
     // `--share-cards <id,id,…> <file>` writes several example PRs' card and quits.
     if let index = arguments.firstIndex(of: "--share-cards"), arguments.count > index + 2,
