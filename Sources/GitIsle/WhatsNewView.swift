@@ -24,8 +24,8 @@ struct WhatsNewTour: Equatable {
   static let releases: [String: [WhatsNewPage]] = [
     "0.5.0": [
       WhatsNewPage(
-        title: "A new look",
-        text: "A new icon, and the notch as an island. Its ring shows your checks at a glance.",
+        title: "A new icon",
+        text: "Your notch as an island, with a ring around it for your checks.",
         image: "whats-new-look"),
       WhatsNewPage(
         title: "Merge from the island",
@@ -51,10 +51,8 @@ struct WhatsNewTour: Equatable {
           + "title. Use Share on a PR's page.",
         image: "whats-new-share"),
       WhatsNewPage(
-        title: "Smoother all round",
-        text:
-          "Smoother hover, scroll bars only while you scroll, a bar for GitHub's request "
-          + "limit, and a click on a branch copies its name.",
+        title: "And lots of polish",
+        text: "Small adjustments, fixes and shortcuts all over the island.",
         image: "whats-new-polish"),
     ]
   ]
