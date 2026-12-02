@@ -189,33 +189,45 @@ export function startShore(
   document.addEventListener('pointerleave', () => (pointer = null));
   let last = 0;
 
-  const moveCrabs = (time: number, length: number, at: (d: number) => number[], scale: number) => {
+  const moveCrabs = (
+    time: number,
+    length: number,
+    at: (d: number) => number[],
+    scale: number,
+    notch: DOMRect,
+  ) => {
     const dt = last ? Math.min(0.1, time - last) : 0;
     last = time;
     if (!animate) return;
     for (const c of crabs) {
       const [x, y] = at(c.at * length);
-      // Run from the pointer when it comes close, away from it along the shore.
-      if (pointer && Math.hypot(pointer[0] - x, pointer[1] - y) < 90 * scale) {
+      // Run from the pointer when it comes close on the beach or the water, away from it
+      // along the shore; not while it's over the page's own sand, using its buttons.
+      const onPage =
+        pointer &&
+        pointer[0] > notch.left &&
+        pointer[0] < notch.right &&
+        pointer[1] < notch.bottom;
+      if (pointer && !onPage && Math.hypot(pointer[0] - x, pointer[1] - y) < 60 * scale) {
         const [bx, by] = at(((c.at + 0.01) % 1) * length);
         const near = Math.hypot(pointer[0] - x, pointer[1] - y);
         c.dir = Math.hypot(pointer[0] - bx, pointer[1] - by) > near ? 1 : -1;
-        c.fear = 1.2;
+        c.fear = 0.9;
         c.walk = 0.8;
       }
       c.walk -= dt;
       if (c.walk <= 0) {
         // Walk for a while, or stop for a while; sometimes turn round.
         const walking = c.speed === 0;
-        c.speed = walking ? 16 + Math.random() * 18 : 0;
+        c.speed = walking ? 7 + Math.random() * 7 : 0;
         c.walk = walking ? 1.2 + Math.random() * 2.5 : 0.8 + Math.random() * 2.5;
         if (walking && Math.random() < 0.4) c.dir = -c.dir;
       }
       c.fear = Math.max(0, c.fear - dt);
-      const speed = c.fear > 0 ? 95 : c.speed;
+      const speed = c.fear > 0 ? 40 : c.speed;
       if (speed > 0) {
         c.at = (((c.at + (c.dir * speed * scale * dt) / length) % 1) + 1) % 1;
-        c.step += dt * speed * 0.55;
+        c.step += dt * speed * 0.9;
       }
     }
   };
@@ -264,7 +276,7 @@ export function startShore(
     // The crabs, on the wet sand inside the foam.
     const scale = 1.3 * Math.min(1.15, Math.max(0.75, ring));
     const shore = outline(26 * ring + beach, radius, rect);
-    moveCrabs(time, shore.length, shore.at, scale);
+    moveCrabs(time, shore.length, shore.at, scale, rect);
     for (const c of crabs) {
       const [x, y, nx, ny] = shore.at(c.at * shore.length);
       if (y < -20 || y > height + 20) continue;
