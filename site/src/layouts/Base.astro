@@ -1,7 +1,6 @@
 ---
-// Shared document shell: metadata and header.
+// Shared document shell: metadata.
 import '../styles/global.css';
-import Nav from '../components/Nav.astro';
 
 interface Props {
   title: string;
@@ -56,7 +55,6 @@ const ogImageAlt = 'GitIsle: your pull requests, in the notch. The island listin
     <slot name="head" />
   </head>
   <body>
-    <Nav />
     <slot />
   </body>
 </html>

@@ -105,7 +105,8 @@ if (demo && island) {
   const fit = (state: State) =>
     Math.max(
       0.25,
-      Math.min(1, (demo.clientWidth - 16) / state.w, (demo.clientHeight - 120) / state.h),
+      // Room below for the caption and the carousel's buttons.
+      Math.min(1, (demo.clientWidth - 16) / state.w, (demo.clientHeight - 176) / state.h),
     );
   const shapeOf = (state: State) => ({
     width: state.w,
@@ -121,6 +122,11 @@ if (demo && island) {
     });
   };
 
+  // The carousel's parts: one per caption, in order.
+  const parts = [...new Set(states.map((state) => state.caption).filter(Boolean))] as string[];
+  const carousel = demo.querySelector<HTMLElement>('[data-carousel]');
+  const count = carousel?.querySelector<HTMLElement>('[data-count]');
+
   if (still) {
     // Without motion, the island shows the board, the view with the most in it.
     const board = states.find((state) => state.id === 'board') ?? idle;
@@ -131,6 +137,8 @@ if (demo && island) {
     show(idle);
     const MORPH = 0.6;
     const tl = gsap.timeline({ repeat: -1, delay: 1.6, defaults: { ease: 'power2.inOut' } });
+    // Where each part starts, for the carousel: a moment before its first capture opens.
+    const starts: number[] = [];
     let at = 0;
     let shown: HTMLElement | null = null;
     [...states, idle].forEach((state, i, all) => {
@@ -147,13 +155,49 @@ if (demo && island) {
         const text = caption(state.caption);
         if (text !== shown) {
           if (shown) tl.to(shown, { autoAlpha: 0, y: -8, duration: 0.25 }, at);
-          if (text) tl.fromTo(text, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.35 }, at + 0.3);
+          if (text) {
+            tl.fromTo(text, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.35 }, at + 0.3);
+            starts.push(at);
+          }
           shown = text;
         }
         at += MORPH;
       }
       at += state.hold;
     });
+
+    // Back and on, like the live bar in the app: jump to the start of a part and keep
+    // playing from there.
+    const current = () => {
+      const time = tl.time();
+      let index = 0;
+      starts.forEach((start, i) => {
+        if (time >= start) index = i;
+      });
+      return index;
+    };
+    const go = (index: number) => {
+      const target = (index + starts.length) % starts.length;
+      // Land just before the part opens, so it opens as it does when it plays.
+      tl.play(Math.max(0, starts[target] - 0.01), false);
+    };
+    if (carousel && count && starts.length === parts.length) {
+      carousel.hidden = false;
+      carousel.querySelector('[data-prev]')?.addEventListener('click', () => {
+        // Back from the start of a part goes to the part before; from later in it, to its start.
+        const index = current();
+        go(tl.time() - starts[index] < 0.8 ? index - 1 : index);
+      });
+      carousel.querySelector('[data-next]')?.addEventListener('click', () => go(current() + 1));
+      let last = -1;
+      tl.eventCallback('onUpdate', () => {
+        const index = current();
+        if (index !== last) {
+          last = index;
+          count.textContent = `${index + 1}/${starts.length}`;
+        }
+      });
+    }
     // Rescale when the window changes; stop when nobody's looking.
     window.addEventListener('resize', () => tl.invalidate());
     document.addEventListener('visibilitychange', () => (document.hidden ? tl.pause() : tl.resume()));

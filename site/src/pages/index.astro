@@ -29,6 +29,7 @@ const steps = [
   <main id="top" class="page">
     <section class="notch" data-notch aria-labelledby="hero-title">
       <div class="copy">
+        <img class="logo" src="/app-icon.png" alt="GitIsle" width="88" height="88" data-intro />
         <h1 id="hero-title">Your pull requests,<br />in the notch.</h1>
         <p class="sub" data-intro>
           GitIsle turns your MacBook's notch into a live view of GitHub. It stays invisible until something
@@ -41,9 +42,6 @@ const steps = [
             <MicroButton variant="star" href={REPO} />
           </div>
         </div>
-        <p class="needs" data-intro>
-          macOS 14 or later, and the GitHub CLI signed in with <code>gh auth login</code>. Free and open source, MIT.
-        </p>
       </div>
 
       <!-- The app itself: its island hangs from the top of the notch and plays on a loop. -->
@@ -58,6 +56,16 @@ const steps = [
               </div>
             ))
           }
+        </div>
+        <!-- Like the island's own live bar: back, where it is, and on. It also plays by itself. -->
+        <div class="carousel" data-carousel hidden>
+          <button type="button" data-prev aria-label="Previous">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+          </button>
+          <span class="count" data-count>1/{steps.length}</span>
+          <button type="button" data-next aria-label="Next">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+          </button>
         </div>
       </div>
     </section>
@@ -131,7 +139,7 @@ const steps = [
     flex-direction: column;
     justify-content: center;
     gap: 22px;
-    padding: 96px 0 48px;
+    padding: 48px 0;
   }
   h1 {
     margin: 0;
@@ -147,27 +155,25 @@ const steps = [
     line-height: 1.5;
     color: var(--muted);
   }
+  .logo {
+    width: 88px;
+    height: 88px;
+    filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.5));
+  }
+  /* As wide as the install command; Download and Star share that width. */
   .actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    display: inline-grid;
     gap: 12px;
+    width: max-content;
+    max-width: 100%;
   }
   .actions-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 12px;
   }
-  .needs {
-    margin: 0;
-    max-width: 460px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: rgba(255, 255, 255, 0.4);
-  }
-  code {
-    font-family: var(--mono);
-    font-size: 0.92em;
+  .actions-row :global(.micro) {
+    width: 100%;
   }
 
   /* The demo: the app's island hangs from the notch's top edge, a caption under it. */
@@ -179,7 +185,7 @@ const steps = [
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 36px;
+    bottom: 84px;
     height: 64px;
     text-align: center;
     pointer-events: none;
@@ -200,6 +206,51 @@ const steps = [
     margin: 0;
     font-size: 14px;
     color: var(--muted);
+  }
+
+  .carousel {
+    position: absolute;
+    left: 50%;
+    bottom: 32px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transform: translateX(-50%);
+  }
+  .carousel[hidden] {
+    display: none;
+  }
+  .carousel button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .carousel button:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+  }
+  .carousel svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .count {
+    min-width: 44px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.55);
   }
 
   /* On the sea, under the island. */
@@ -267,10 +318,7 @@ const steps = [
       text-align: center;
     }
     .actions {
-      align-items: center;
-    }
-    .actions-row {
-      justify-content: center;
+      justify-self: center;
     }
   }
 </style>
