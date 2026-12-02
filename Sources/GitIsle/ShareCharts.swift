@@ -152,9 +152,85 @@ struct ArchipelagoChart: View {
   }
 }
 
-/// A merge graph: main runs left to right through time, and each PR is a branch curving in
-/// to merge at its date, its number at the branch's start.
+/// A merge graph in GitHub's network style: main runs left to right, one column per day that
+/// had merges, and each PR is a branch curving into main on its day. Days fan their branches
+/// out above and below; the biggest PR of each day carries its number.
 struct MergeGraph: View {
+  let pullRequests: [PullRequest]
+
+  var body: some View {
+    Canvas { context, size in
+      let calendar = Calendar.current
+      let items = pullRequests.filter { $0.mergedAt != nil }
+      let days = Dictionary(grouping: items) { calendar.startOfDay(for: $0.mergedAt!) }
+      let order = days.keys.sorted()
+      guard !order.isEmpty else { return }
+      let axis: CGFloat = 26
+      let mainY = (size.height - axis) / 2
+      let left: CGFloat = 24
+      let right = size.width - 24
+      let step = order.count > 1 ? (right - left) / CGFloat(order.count - 1) : 0
+      let busiest = days.values.map(\.count).max() ?? 1
+      let perSide = CGFloat((busiest + 1) / 2)
+      let laneGap = min(30, (mainY - 16) / max(1, perSide))
+      let reach = min(70, max(18, step * 0.85))
+      let background = Color(white: 0.04)
+
+      var main = Path()
+      main.move(to: CGPoint(x: 0, y: mainY))
+      main.addLine(to: CGPoint(x: size.width, y: mainY))
+      context.stroke(main, with: .color(.white.opacity(0.28)), lineWidth: 3)
+
+      for (column, day) in order.enumerated() {
+        let x = order.count > 1 ? left + CGFloat(column) * step : size.width / 2
+        let prs = (days[day] ?? []).sorted { $0.size > $1.size }
+        for (index, pr) in prs.enumerated() {
+          // 0 above, 1 below, 2 above further out, …
+          let level = CGFloat(index / 2 + 1)
+          let y = index % 2 == 0 ? mainY - level * laneGap : mainY + level * laneGap
+          var branch = Path()
+          branch.move(to: CGPoint(x: x - reach, y: y))
+          branch.addLine(to: CGPoint(x: x - reach * 0.45, y: y))
+          branch.addCurve(
+            to: CGPoint(x: x, y: mainY), control1: CGPoint(x: x - reach * 0.1, y: y),
+            control2: CGPoint(x: x, y: y))
+          context.stroke(
+            branch, with: .color(pr.kind.color),
+            style: StrokeStyle(lineWidth: 3, lineCap: .round))
+          let dot: CGFloat = 9
+          context.fill(
+            Path(
+              ellipseIn: CGRect(x: x - reach - dot / 2, y: y - dot / 2, width: dot, height: dot)),
+            with: .color(pr.kind.color))
+          if index == 0 && step >= 44 {
+            context.draw(
+              Text(verbatim: "#\(pr.number)").font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85)),
+              at: CGPoint(x: x - reach, y: y - 14), anchor: .leading)
+          }
+        }
+        // The day's merge on main, ringed in the background so it reads as a commit.
+        let node: CGFloat = 13
+        let ring = CGRect(x: x - node / 2, y: mainY - node / 2, width: node, height: node)
+        context.fill(Path(ellipseIn: ring.insetBy(dx: -3, dy: -3)), with: .color(background))
+        context.fill(Path(ellipseIn: ring), with: .color(.white.opacity(0.9)))
+        // Dates under the axis, as many as fit.
+        let every = max(1, Int((60 / max(1, step)).rounded(.up)))
+        if column % every == 0 || column == order.count - 1 {
+          context.draw(
+            Text(day, format: .dateTime.month(.abbreviated).day())
+              .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45)),
+            at: CGPoint(x: x, y: size.height - axis / 2))
+        }
+      }
+    }
+  }
+}
+
+/// One timeline with a pin per PR: a dot on the line at its merge, sized by its lines and
+/// coloured by kind, the biggest lifted on stems with their numbers, alternating above and
+/// below so they don't collide.
+struct PinTimeline: View {
   let pullRequests: [PullRequest]
 
   var body: some View {
@@ -163,44 +239,65 @@ struct MergeGraph: View {
         .sorted { $0.mergedAt! < $1.mergedAt! }
       guard let first = items.first?.mergedAt, let last = items.last?.mergedAt else { return }
       let span = max(1, last.timeIntervalSince(first))
-      let mainY = size.height / 2
-      let left: CGFloat = 70
-      let right = size.width - 20
+      let lineY = size.height / 2
+      let left: CGFloat = 30
+      let right = size.width - 30
       func x(_ date: Date) -> CGFloat {
         left + (right - left) * CGFloat(date.timeIntervalSince(first) / span)
       }
-      var main = Path()
-      main.move(to: CGPoint(x: 0, y: mainY))
-      main.addLine(to: CGPoint(x: size.width, y: mainY))
-      context.stroke(main, with: .color(.white.opacity(0.35)), lineWidth: 4)
-      // Lanes above and below main; each branch takes the nearest lane free at its start.
-      let lanes = max(2, min(5, Int((size.height / 2 - 20) / 34)))
-      var laneEnds = [CGFloat](repeating: -.infinity, count: lanes * 2)
-      let length: CGFloat = 92
-      for pr in items {
-        let end = x(pr.mergedAt!)
-        let start = end - length
-        let order = (0..<(lanes * 2)).sorted { ($0 % lanes) < ($1 % lanes) }
-        let lane = order.first { laneEnds[$0] < start - 8 } ?? order[0]
-        laneEnds[lane] = end
-        let step = CGFloat(lane % lanes + 1) * (size.height / 2 - 14) / CGFloat(lanes)
-        let y = lane < lanes ? mainY - step : mainY + step
-        var branch = Path()
-        branch.move(to: CGPoint(x: start, y: y))
-        branch.addLine(to: CGPoint(x: end - 40, y: y))
-        branch.addCurve(
-          to: CGPoint(x: end, y: mainY), control1: CGPoint(x: end - 14, y: y),
-          control2: CGPoint(x: end, y: y + (mainY - y) * 0.4))
-        let width = 2 + min(6, log10(pr.size) * 1.6)
-        context.stroke(branch, with: .color(pr.kind.color), lineWidth: width)
-        context.fill(
-          Path(ellipseIn: CGRect(x: end - 7, y: mainY - 7, width: 14, height: 14)),
-          with: .color(pr.kind.color))
-        context.draw(
-          Text(verbatim: "#\(pr.number)").font(.system(size: 15, weight: .bold))
-            .foregroundStyle(.white.opacity(0.85)),
-          at: CGPoint(x: start, y: y - 12), anchor: .leading)
+      var line = Path()
+      line.move(to: CGPoint(x: 0, y: lineY))
+      line.addLine(to: CGPoint(x: size.width, y: lineY))
+      context.stroke(line, with: .color(.white.opacity(0.25)), lineWidth: 2)
+      let biggest = items.map(\.size).max() ?? 1
+
+      // Labels for the biggest PRs, placed in four heights, each skipping a spot it would
+      // overlap.
+      let heights: [CGFloat] = [-58, 58, -112, 112, -166, 166].filter { abs($0) < lineY - 10 }
+      var taken: [CGRect] = []
+      var labelled: [(PullRequest, CGFloat, CGFloat)] = []
+      for pr in items.sorted(by: { $0.size > $1.size }) {
+        let px = x(pr.mergedAt!)
+        for offset in heights {
+          let box = CGRect(x: px - 30, y: lineY + offset - 11, width: 60, height: 22)
+          if box.minX >= 0, box.maxX <= size.width,
+            !taken.contains(where: { $0.intersects(box.insetBy(dx: -4, dy: -2)) })
+          {
+            taken.append(box)
+            labelled.append((pr, px, offset))
+            break
+          }
+        }
       }
+      for (pr, px, offset) in labelled {
+        var stem = Path()
+        stem.move(to: CGPoint(x: px, y: lineY))
+        stem.addLine(to: CGPoint(x: px, y: lineY + offset + (offset < 0 ? 11 : -11)))
+        context.stroke(stem, with: .color(pr.kind.color.opacity(0.55)), lineWidth: 1.5)
+        let label = CGRect(x: px - 30, y: lineY + offset - 11, width: 60, height: 22)
+        context.fill(Path(roundedRect: label, cornerRadius: 11), with: .color(pr.kind.color))
+        context.draw(
+          Text(verbatim: "#\(pr.number)").font(.system(size: 13, weight: .bold))
+            .foregroundStyle(.black.opacity(0.8)),
+          at: CGPoint(x: label.midX, y: label.midY))
+      }
+      for pr in items {
+        let radius = 3 + 9 * CGFloat(sqrt(pr.size / biggest))
+        let px = x(pr.mergedAt!)
+        context.fill(
+          Path(
+            ellipseIn: CGRect(
+              x: px - radius, y: lineY - radius, width: radius * 2, height: radius * 2)),
+          with: .color(pr.kind.color.opacity(0.9)))
+      }
+      context.draw(
+        Text(first, format: .dateTime.month(.abbreviated).day())
+          .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45)),
+        at: CGPoint(x: left, y: size.height - 6), anchor: .leading)
+      context.draw(
+        Text(last, format: .dateTime.month(.abbreviated).day())
+          .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45)),
+        at: CGPoint(x: right, y: size.height - 6), anchor: .trailing)
     }
   }
 }

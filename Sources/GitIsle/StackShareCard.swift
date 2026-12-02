@@ -21,6 +21,8 @@ struct StackShareCard: View {
     case graph
     /// Bars along time, as tall as each PR's lines.
     case skyline
+    /// One timeline with a pin per PR.
+    case pins
   }
 
   let pullRequests: [PullRequest]
@@ -52,6 +54,7 @@ struct StackShareCard: View {
           case .archipelago: chart(ArchipelagoChart(pullRequests: pullRequests))
           case .graph: chart(MergeGraph(pullRequests: pullRequests))
           case .skyline: chart(SkylineChart(pullRequests: pullRequests))
+          case .pins: chart(PinTimeline(pullRequests: pullRequests))
           }
         }
         .padding(.top, 14)
