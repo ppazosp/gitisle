@@ -276,6 +276,13 @@ final class IslandStore {
       jobLogs[job] = .loaded(JobLog(raw: Self.demoLog))
       return
     }
+    // Logs can be long; past 30, forget the read ones other than the one filling the box.
+    if jobLogs.count >= 30 {
+      jobLogs = jobLogs.filter { key, state in
+        if case .loading = state { return true }
+        return key == fullLogJob
+      }
+    }
     jobLogs[job] = .loading
     Task { [weak self] in
       guard let self else { return }
@@ -494,7 +501,12 @@ final class IslandStore {
       let author = anchor.author ?? github?.login ?? ""
       let read = try await githubService.mergedPullRequests(
         in: anchor.repository, author: author, since: since)
-      mergedReads["\(anchor.repository)|\(author)"] = (since, Date(), read)
+      let key = "\(anchor.repository)|\(author)"
+      // A wider read that's still fresh stays: a narrower one finishing late can't replace it.
+      let kept = mergedReads[key]
+      let keepWider =
+        kept.map { $0.since < since && $0.readAt > Date().addingTimeInterval(-600) } ?? false
+      if !keepWider { mergedReads[key] = (since, Date(), read) }
       guard sharing?.anchor.id == anchor.id, sharing?.days == days,
         let session = sharing, let known = knownShareCandidates(for: session)
       else { return }
@@ -565,16 +577,26 @@ final class IslandStore {
       }
     }
     sharing?.files = mergedFiles
-    let missing = session.pickedPullRequests.map(\.id).filter { mergedFiles[$0] == nil }
+    // Files being read already, from going to the card, back and on again, aren't asked twice.
+    let missing = session.pickedPullRequests.map(\.id).filter {
+      mergedFiles[$0] == nil && !readingFiles.contains($0)
+    }
     guard !missing.isEmpty, !isDemo else { return }
     let anchor = session.anchor.id
+    readingFiles.formUnion(missing)
     Task {
+      defer { readingFiles.subtract(missing) }
       guard let read = try? await githubService.filePaths(of: missing) else { return }
+      // Paths are small, but a long session of large groups adds up.
+      if mergedFiles.count > 3_000 { mergedFiles.removeAll() }
       mergedFiles.merge(read) { _, new in new }
       guard sharing?.anchor.id == anchor else { return }
       sharing?.files = mergedFiles
     }
   }
+
+  /// Picked PRs whose files are being read, so a second Next doesn't read them again.
+  @ObservationIgnored private var readingFiles: Set<String> = []
 
   /// Pictures share cards draw, by address, so a second card doesn't wait for them.
   @ObservationIgnored private var shareImages: [URL: NSImage] = [:]
@@ -584,6 +606,8 @@ final class IslandStore {
     guard let url else { return nil }
     if let image = shareImages[url] { return image }
     let image = await Self.image(url)
+    // Two pictures a card; a few dozen covers every card in a session.
+    if shareImages.count >= 40 { shareImages.removeAll() }
     shareImages[url] = image
     return image
   }
@@ -608,6 +632,13 @@ final class IslandStore {
         repoImage: session.repoImage,
         author: authors.count > 1 ? "\(author) and \(authors.count - 1) more" : author,
         authorImage: session.authorImage, filesTouched: session.filesTouched))
+  }
+
+  /// Whether the share page has a card to copy or save, without building it.
+  var shareCardReady: Bool {
+    guard let session = sharing else { return false }
+    return session.several
+      ? !session.pickedPullRequests.isEmpty : pullRequestDetails[session.anchor.id] != nil
   }
 
   /// The card as a PNG, at twice its size.
@@ -758,6 +789,11 @@ final class IslandStore {
       }
       while !Task.isCancelled {
         guard let self, let pr = detailsPullRequest, pr.id == id else { return }
+        // The share page covers the PR page: wait, and read it again once it shows.
+        if sharing != nil {
+          do { try await Task.sleep(for: .seconds(1)) } catch { return }
+          continue
+        }
         do {
           // The first read of a page takes a hundred comments; refreshes, the latest ten.
           let first = pullRequestDetails[id] == nil && olderComments[id] == nil
@@ -1286,9 +1322,19 @@ final class IslandStore {
     else { return await refreshGitHub() }
   }
 
+  /// An active refresh is reading. It doesn't show as refreshing, so it has its own flag; the
+  /// other reads wait for it, so an older answer never lands over a newer one.
+  @ObservationIgnored private var activeRefreshing = false
+
+  /// Waits out an active refresh in flight, a second or so at most.
+  private func afterActiveRefresh() async {
+    while activeRefreshing { try? await Task.sleep(for: .milliseconds(100)) }
+  }
+
   func refreshGitHub() async {
     guard !githubRefreshing, !isDemo else { return }
     githubRefreshing = true
+    await afterActiveRefresh()
     defer {
       githubRefreshing = false
       lastGitHubRefresh = Date()
@@ -1346,6 +1392,7 @@ final class IslandStore {
       loadingMorePRs = false
       githubRefreshing = false
     }
+    await afterActiveRefresh()
     if isDemo {
       if var example = snapshot.pullRequests.first(where: { $0.state == "MERGED" }) {
         example.id = "demo-older-merge"
@@ -1410,6 +1457,7 @@ final class IslandStore {
     }
     githubRefreshing = true
     defer { githubRefreshing = false }
+    await afterActiveRefresh()
     do {
       let selection = try RepositorySelection(text: settings.repositories)
       guard
@@ -1436,10 +1484,16 @@ final class IslandStore {
         byID[id] = nil
       }
       var next = latest
-      next.pullRequests = byID.values.sorted { $0.updatedAt > $1.updatedAt }
       next.fetchedAt = Date()
       next.searchFingerprint = fingerprint
-      try apply(next)
+      if updated.isEmpty && changed.isEmpty {
+        // Nothing changed: no events to find and nothing new to save. The time it was checked
+        // shows from memory; the saved copy catches up with the next change.
+        setGitHub(next)
+      } else {
+        next.pullRequests = byID.values.sorted { $0.updatedAt > $1.updatedAt }
+        try apply(next)
+      }
       githubError = nil
     } catch {
       lastGitHubRefresh = Date()
@@ -1451,10 +1505,13 @@ final class IslandStore {
 
   /// Refreshes the active PRs by ID, between full refreshes. Quiet when nothing changed.
   func refreshActive() async {
-    guard !githubRefreshing, !isDemo, githubError == nil, let current = github else { return }
+    guard !githubRefreshing, !activeRefreshing, !isDemo, githubError == nil, let current = github
+    else { return }
     let ids = current.pullRequests.filter { $0.isActive() }.map(\.id)
     lastActiveRefresh = Date()
     guard !ids.isEmpty else { return }
+    activeRefreshing = true
+    defer { activeRefreshing = false }
     do {
       let updated = try await githubService.pullRequests(ids: ids, login: current.login)
       await pace()
