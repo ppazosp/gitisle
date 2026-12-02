@@ -1,12 +1,32 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
+import { startShore } from './shore';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const mm = gsap.matchMedia();
 const MOTION = '(prefers-reduced-motion: no-preference)';
+
+/* ---------- Hero: the island ---------- */
+
+const shore = document.querySelector<HTMLCanvasElement>('[data-shore]');
+const heroSection = document.querySelector<HTMLElement>('.hero');
+if (shore && heroSection) {
+  // Sand at the sides, more sea below: both grow with the window, within limits.
+  const layout = () => {
+    const side = Math.min(44, Math.max(12, window.innerWidth * 0.028));
+    const bottom = Math.min(150, Math.max(92, window.innerHeight * 0.15));
+    heroSection.style.setProperty('--shore', `${Math.round(bottom)}px`);
+    // The screen peeks up inside the notch, above the shore.
+    heroSection.style.setProperty('--peek', `${Math.round(bottom + 120)}px`);
+    return { side, bottom };
+  };
+  layout();
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  startShore(shore, layout, !still);
+}
 
 /* ---------- Hero: the island story ---------- */
 
@@ -124,7 +144,7 @@ if (hero && stage && frame && island) {
     });
 
     tl.to('.hero-copy', { y: -90, autoAlpha: 0, duration: 0.6 }, 0)
-      .to('.hero-glow', { autoAlpha: 0, duration: 0.6 }, 0)
+      .to('.shore', { autoAlpha: 0, duration: 0.6 }, 0)
       .fromTo(stage, { y: startY }, { y: NAV_SPACE, duration: 1, ease: 'power2.inOut', immediateRender: false }, 0);
 
     let at = 1;

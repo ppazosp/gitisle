@@ -8,7 +8,11 @@ import details from '../assets/new/details.png';
 import diff from '../assets/new/diff.png';
 import mergeFailed from '../assets/new/merge-failed.png';
 import previewReady from '../assets/new/preview-ready.png';
-import shareCard from '../assets/new/share-card.jpg';
+import checks from '../assets/features/checks.png';
+import comments from '../assets/features/comments.png';
+import merge from '../assets/features/merge.png';
+import shareGroup from '../assets/features/share-group.jpg';
+import shareOne from '../assets/features/share-one.jpg';
 import board from '../assets/island/board.png';
 import live from '../assets/island/live.png';
 
@@ -21,8 +25,8 @@ const steps = [
   { state: 'board', title: 'Or as a board.', body: 'Draft, open, merging, merged. Stacks fold into a pile. Filter by state, repository or time.' },
 ];
 
-// What 0.2 adds, each with a real capture of the app.
-const news = [
+// Everything GitIsle does beyond the story above, each with a real capture of the app.
+const features = [
   {
     title: 'Every PR has a page.',
     body: "Click a PR and the island opens it: the files it touches as a tree, every check with its status, who's reviewing and a link to its preview.",
@@ -32,6 +36,21 @@ const news = [
     title: 'Read the diff without leaving.',
     body: 'Open a file to see what changed, in one column or side by side, with the words that changed marked.',
     images: [{ image: diff, alt: 'A diff side by side: the old file on the left, the new on the right' }],
+  },
+  {
+    title: 'Merge from the island.',
+    body: "Click a PR's state to mark it ready, put it in the merge queue or merge it. Merging asks you to press and hold, so it never happens by accident.",
+    images: [{ image: merge, alt: "A PR's state menu open: Squash and merge, hold to confirm, and Convert to draft" }],
+  },
+  {
+    title: 'See why a check failed.',
+    body: 'A failed check opens to the end of its log, right where the error is. Re-run the failed ones with a click.',
+    images: [{ image: checks, alt: 'A failed unit check open to the end of its log, with the failing test in red' }],
+  },
+  {
+    title: 'The conversation, in the island.',
+    body: "Read a PR's comments and reviews as a thread, with their reactions, and reply without opening GitHub.",
+    images: [{ image: comments, alt: 'A PR conversation: comments with reactions, an approval and a box to add a comment' }],
   },
   {
     title: 'Stacks fold into a pile.',
@@ -49,8 +68,12 @@ const news = [
   },
   {
     title: 'Share what you shipped.',
-    body: 'Every PR has a card to post, with its repository, its author and how much it changed. One click opens the share menu.',
-    images: [{ image: shareCard, alt: 'A share card: Landing page, merged after 10h 40m, 5,159 lines added across 31 files' }],
+    body: 'Turn a PR into a card to post anywhere. Or pick a group of merged PRs, give it a title, and share what they add up to.',
+    images: [
+      { image: shareOne, alt: 'A share card for one PR: Ship the notch island, merged, with lines added and removed' },
+      { image: shareGroup, alt: 'A share card for a group: Island polish, four PRs merged, with lines added, removed and files touched' },
+    ],
+    cards: true,
   },
 ];
 
@@ -68,7 +91,7 @@ const promises = [
 >
   <main id="top">
     <section class="hero" aria-labelledby="hero-title" id="features">
-      <div class="hero-glow" aria-hidden="true"></div>
+      <canvas class="shore" data-shore aria-hidden="true"></canvas>
 
       <div class="hero-copy">
         <p class="eyebrow" data-intro>Open source · macOS 14+</p>
@@ -104,19 +127,19 @@ const promises = [
       </div>
     </section>
 
-    <section id="new" class="section new" aria-labelledby="new-title">
+    <section id="everything" class="section new" aria-labelledby="new-title">
       <div class="container">
-        <p class="eyebrow reveal">New in 0.2</p>
-        <h2 id="new-title" class="section-title reveal">Open any PR,<br />right in the notch.</h2>
+        <p class="eyebrow reveal">Features</p>
+        <h2 id="new-title" class="section-title reveal">Everything about a PR,<br />right in the notch.</h2>
         <div class="news">
           {
-            news.map((n, i) => (
+            features.map((n, i) => (
               <article class:list={['news-item', { flip: i % 2 === 1 }]}>
                 <div class="news-copy reveal">
                   <h3>{n.title}</h3>
                   <p>{n.body}</p>
                 </div>
-                <div class:list={['news-shots reveal', { stacked: n.images.length > 1 }]}>
+                <div class:list={['news-shots reveal', { stacked: n.images.length > 1, cards: n.cards }]}>
                   {n.images.map((shot) => (
                     <img src={shot.image.src} alt={shot.alt} width={shot.image.width / 2} height={shot.image.height / 2} loading="lazy" decoding="async" />
                   ))}
@@ -239,19 +262,27 @@ const promises = [
 <style>
   /* ---------- Hero and the island story ---------- */
   .hero {
-    --peek: 150px;
+    /* The island's shore below the notch, set by scripts/landing.ts to fit the window. */
+    --shore: 120px;
+    --peek: 240px;
     position: relative;
     height: 100svh;
     min-height: 640px;
     overflow: hidden;
     background: #000;
   }
-  .hero-glow {
+  /* The island: sand, foam and sea around the notch, over the screen rising inside it, so the
+     screen comes up from under the shore. Clear inside the notch. */
+  .shore {
     position: absolute;
-    inset: auto -20% -40% -20%;
-    height: 80%;
-    background: radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0.09), transparent 70%);
+    z-index: 3;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
+  }
+  .hero.is-static .shore {
+    display: none;
   }
 
   .hero-copy {
@@ -396,7 +427,7 @@ const promises = [
     font-size: 0.9em;
   }
 
-  /* ---------- New in 0.2 ---------- */
+  /* ---------- Features ---------- */
   .new {
     border-top: 1px solid var(--line);
   }
@@ -457,6 +488,15 @@ const promises = [
   .news-shots.stacked img {
     width: min(100%, 460px);
     border-radius: 22px;
+  }
+  /* Share cards overlap a little, the group card in front, as a pile of posts. */
+  .news-shots.cards img {
+    width: min(100%, 560px);
+    border-radius: 14px;
+  }
+  .news-shots.cards img + img {
+    margin-top: -120px;
+    margin-left: 80px;
   }
 
   /* ---------- Principles ---------- */
