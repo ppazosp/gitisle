@@ -2,330 +2,45 @@ import AppKit
 import IslandCore
 import SwiftUI
 
-/// An image of several PRs to post, such as a stack or a week's work, drawn as GitIsle's icon:
-/// the PRs sit in the notch, ringed by sand, foam and sea. 1200 × 630, rendered at twice that.
+/// An image of several merged PRs to post, such as a stack or a project, on GitIsle's island:
+/// your title for them, who did the work and over how long, and what it adds up to.
 struct StackShareCard: View {
-  /// How the notch lays out its PRs.
-  enum Layout: String, CaseIterable {
-    /// One PR a row, across the notch.
-    case list
-    /// Two columns of compact rows, for up to ten PRs.
-    case grid
-    /// One PR a row down a line of merge marks, with when each merged.
-    case timeline
-    /// A treemap sized by lines changed.
-    case mosaic
-    /// Circles sized by lines changed, packed like islands.
-    case archipelago
-    /// Branches merging into main along time.
-    case graph
-    /// Bars along time, as tall as each PR's lines.
-    case skyline
-    /// One timeline with a pin per PR.
-    case pins
-  }
-
   let pullRequests: [PullRequest]
-  var layout: Layout = .list
-  /// Your own words beside the repository, such as "Shipped this week".
+  /// Your own words for the work, such as "MCP Overhaul".
   var headline: String?
-  /// Each repository owner's picture, by repository, read before rendering.
-  var ownerImages: [String: NSImage] = [:]
-
-  static let size = CGSize(width: 1200, height: 630)
-  /// The most PRs listed; past that, the last row says how many more.
-  static let maxRows = 6
-  /// The notch: inset from the sides, hanging from the top edge.
-  static let notch = CGRect(x: 44, y: 0, width: 1112, height: 472)
-  /// The notch's height below its header, for the rows.
-  static let listHeight: CGFloat = 340
+  /// The repository owner's picture, read before rendering.
+  var repoImage: NSImage?
+  var author: String?
+  var authorImage: NSImage?
 
   var body: some View {
-    ZStack(alignment: .topLeading) {
-      IslandShore(notch: Self.notch)
-      VStack(alignment: .leading, spacing: 0) {
-        header
-        Group {
-          switch layout {
-          case .list: rows
-          case .grid: grid
-          case .timeline: timeline
-          case .mosaic: chart(MosaicChart(pullRequests: pullRequests))
-          case .archipelago: chart(ArchipelagoChart(pullRequests: pullRequests))
-          case .graph: chart(MergeGraph(pullRequests: pullRequests))
-          case .skyline: chart(SkylineChart(pullRequests: pullRequests))
-          case .pins: chart(PinTimeline(pullRequests: pullRequests))
-          }
-        }
-        .padding(.top, 14)
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, 48).padding(.top, 34).padding(.bottom, 26)
-      .frame(width: Self.notch.width, height: Self.notch.height, alignment: .topLeading)
-      .offset(x: Self.notch.minX)
-      footer
-        .frame(width: Self.size.width - 96, alignment: .leading)
-        .offset(x: 48, y: Self.size.height - 70)
-    }
-    .foregroundStyle(.white)
-    .frame(width: Self.size.width, height: Self.size.height)
-    .clipped()
-    .environment(\.colorScheme, .dark)
+    let added = pullRequests.compactMap(\.additions).reduce(0, +)
+    let removed = pullRequests.compactMap(\.deletions).reduce(0, +)
+    IslandCard(
+      repoImage: repoImage, repository: repository,
+      tag: (.merge, "Merged", Palette.merged),
+      title: headline.flatMap { $0.isEmpty ? nil : $0 } ?? "\(pullRequests.count) pull requests",
+      author: author ?? pullRequests.first?.author ?? "", authorImage: authorImage,
+      byline: span,
+      stats: [
+        .init(
+          value: ShareCard.count(pullRequests.count),
+          label: pullRequests.count == 1 ? "PR merged" : "PRs merged", color: Palette.merged),
+        .init(value: "+\(ShareCard.count(added))", label: "lines added", color: Palette.open),
+        .init(value: "−\(ShareCard.count(removed))", label: "lines removed", color: Palette.failed),
+      ])
   }
 
-  private var repositories: [String] {
-    var seen: [String] = []
-    for pr in pullRequests where !seen.contains(pr.repository) { seen.append(pr.repository) }
-    return seen
-  }
-
-  /// A repository for each owner, the first one met, for its picture.
-  private var owners: [String] {
-    var seen: Set<String> = []
-    return repositories.filter { repository in
-      seen.insert(repository.split(separator: "/").first.map(String.init) ?? repository).inserted
-    }
-  }
-
-  private var header: some View {
-    HStack(spacing: 14) {
-      // One picture per owner, overlapping when the PRs come from several.
-      HStack(spacing: -10) {
-        ForEach(owners.prefix(3), id: \.self) { repository in
-          owner(repository).overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.black, lineWidth: 3))
-        }
-      }
-      if let headline, !headline.isEmpty {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(headline).font(.system(size: 34, weight: .bold)).lineLimit(1)
-          Text("\(title) · \(pullRequests.count) merged").font(.system(size: 20, weight: .medium))
-            .foregroundStyle(.white.opacity(0.5)).lineLimit(1)
-        }
-      } else {
-        Text(title).font(.system(size: 30, weight: .semibold)).lineLimit(1)
-        Text("· \(pullRequests.count) merged").font(.system(size: 26, weight: .medium))
-          .foregroundStyle(.white.opacity(0.45)).lineLimit(1).fixedSize()
-      }
-      Spacer(minLength: 16)
-      Image(nsImage: ShareCard.logo).resizable().interpolation(.high)
-        .aspectRatio(contentMode: .fit).frame(width: 54, height: 54)
-    }
-  }
-
-  /// "orbit/web" for one repository, "orbit" for one owner's several, else "3 repositories".
-  private var title: String {
-    let repos = repositories
+  /// "useomnia/omnia" for one repository, "useomnia" for one owner's several, else how many.
+  private var repository: String {
+    var repos: [String] = []
+    for pr in pullRequests where !repos.contains(pr.repository) { repos.append(pr.repository) }
     if repos.count == 1 { return repos[0] }
     let owners = Set(repos.map { $0.split(separator: "/").first.map(String.init) ?? $0 })
     return owners.count == 1 ? owners.first ?? "" : "\(repos.count) repositories"
   }
 
-  @ViewBuilder private func owner(_ repository: String) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    if let image = ownerImages[repository] {
-      Image(nsImage: image).resizable().interpolation(.high).frame(width: 44, height: 44)
-        .clipShape(shape)
-    } else {
-      Text(String(repository.first ?? "?").uppercased())
-        .font(.system(size: 21, weight: .semibold)).frame(width: 44, height: 44)
-        .background(shape.fill(Color(white: 0.18)))
-    }
-  }
-
-  private var rows: some View {
-    let overflow = pullRequests.count > Self.maxRows
-    let shown = pullRequests.prefix(overflow ? Self.maxRows - 1 : Self.maxRows)
-    // The rows share the notch's height, so a card of two isn't mostly empty and one of six
-    // still fits; fewer rows also get larger titles.
-    let rowCount = CGFloat(shown.count + (overflow ? 1 : 0))
-    let height = min(104, Self.listHeight / max(1, rowCount))
-    let titleSize: CGFloat = height >= 90 ? 34 : height >= 70 ? 30 : 26
-    return VStack(spacing: 0) {
-      ForEach(Array(shown.enumerated()), id: \.element.id) { index, pr in
-        HStack(spacing: 18) {
-          GlyphView(glyph: .merge, size: 26).foregroundStyle(Palette.merged)
-            .frame(width: 30)
-          Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
-          Spacer(minLength: 20)
-          Text(verbatim: reference(pr)).font(.system(size: 22, weight: .medium))
-            .foregroundStyle(.white.opacity(0.42)).fixedSize()
-          changes(pr).frame(width: 170, alignment: .trailing)
-        }
-        .frame(height: height)
-        .overlay(alignment: .bottom) {
-          if index < shown.count - 1 || overflow {
-            Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-          }
-        }
-      }
-      if overflow {
-        Text("and \(pullRequests.count - shown.count) more")
-          .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-          .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-          .padding(.leading, 48)
-      }
-    }
-  }
-
-  /// A chart over the notch's list area, with what its colours mean under it.
-  private func chart<Chart: View>(_ chart: Chart) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      chart.frame(height: Self.listHeight - 40)
-      KindLegend(pullRequests: pullRequests)
-    }
-  }
-
-  /// Up to four PRs as the board's own cards, each filling its share of the notch; more as
-  /// the list's own rows, down to "and N more".
-  @ViewBuilder private var grid: some View {
-    if pullRequests.count <= 4 {
-      cards
-    } else {
-      list
-    }
-  }
-
-  private var cards: some View {
-    let count = max(1, pullRequests.count)
-    let columns = count == 4 ? 2 : count
-    let rows = count == 4 ? 2 : 1
-    let gap: CGFloat = 18
-    let width = (Self.notch.width - 96 - gap * CGFloat(columns - 1)) / CGFloat(columns)
-    let height = (Self.listHeight - gap * CGFloat(rows - 1)) / CGFloat(rows)
-    // Scaled from the board's card, about 240 by 86, as far as the cell allows either way;
-    // the card then stretches to fill the cell, so its corners keep their proportion.
-    // A lone card stops short of filling the height with type, so its title keeps two lines.
-    let scale = min(width / 240, height / 86, count == 1 ? 2.7 : .infinity)
-    return LazyVGrid(
-      columns: Array(repeating: GridItem(.fixed(width), spacing: gap), count: columns),
-      alignment: .leading, spacing: gap
-    ) {
-      ForEach(pullRequests, id: \.id) { pr in
-        PRCardFace(pr: pr, numberLink: true, avatar: ownerImages[pr.repository], fills: true) {
-          EmptyView()
-        }
-        .frame(width: width / scale, height: height / scale)
-        .scaleEffect(scale, anchor: .topLeading)
-        .frame(width: width, height: height, alignment: .topLeading)
-      }
-    }
-  }
-
-  private var list: some View {
-    let overflow = pullRequests.count > Self.maxRows
-    let shown = Array(pullRequests.prefix(overflow ? Self.maxRows - 1 : Self.maxRows))
-    let rows = CGFloat(shown.count + (overflow ? 1 : 0))
-    let height = Self.listHeight / rows
-    let width = Self.notch.width - 96
-    // The list's row is about 41 tall; scaled to its share of the notch.
-    let scale = min(height / 41, 2.2)
-    return VStack(alignment: .leading, spacing: 0) {
-      ForEach(shown, id: \.id) { pr in
-        PRRowFace(pr: pr, numberLink: true) { EmptyView() }
-          .frame(width: width / scale)
-          .scaleEffect(scale, anchor: .topLeading)
-          .frame(width: width, height: height, alignment: .topLeading)
-      }
-      if overflow {
-        Text("and \(pullRequests.count - shown.count) more")
-          .font(.system(size: 12.5 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-          .padding(.leading, 36 * scale)
-          .frame(width: width, height: height, alignment: .leading)
-      }
-    }
-  }
-
-  /// Each PR down a line of merge marks, oldest at the top, with when it merged.
-  private var timeline: some View {
-    let overflow = pullRequests.count > Self.maxRows
-    let shown = Array(
-      pullRequests.sorted { ($0.mergedAt ?? .distantPast) < ($1.mergedAt ?? .distantPast) }
-        .suffix(overflow ? Self.maxRows - 1 : Self.maxRows))
-    let rowCount = CGFloat(shown.count + (overflow ? 1 : 0))
-    let height = min(100, Self.listHeight / max(1, rowCount))
-    let titleSize: CGFloat = height >= 90 ? 32 : height >= 70 ? 28 : 25
-    return VStack(alignment: .leading, spacing: 0) {
-      if overflow {
-        Text("\(pullRequests.count - shown.count) earlier")
-          .font(.system(size: 21, weight: .medium)).foregroundStyle(.white.opacity(0.45))
-          .frame(height: height).padding(.leading, 52)
-      }
-      ForEach(Array(shown.enumerated()), id: \.element.id) { index, pr in
-        HStack(spacing: 22) {
-          ZStack {
-            Rectangle().fill(Palette.merged.opacity(0.35)).frame(width: 3)
-              .padding(.top, index == 0 && !overflow ? height / 2 : 0)
-              .padding(.bottom, index == shown.count - 1 ? height / 2 : 0)
-            Circle().fill(Palette.merged).frame(width: 18, height: 18)
-              .overlay(Circle().stroke(Color(white: 0.04), lineWidth: 4))
-          }
-          .frame(width: 30, height: height)
-          Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
-          Spacer(minLength: 20)
-          Text(verbatim: reference(pr)).font(.system(size: 21, weight: .medium))
-            .foregroundStyle(.white.opacity(0.42)).fixedSize()
-          if let merged = pr.mergedAt {
-            Text(merged, format: .dateTime.month(.abbreviated).day())
-              .font(.system(size: 21, weight: .medium)).foregroundStyle(Palette.merged)
-              .frame(width: 96, alignment: .trailing)
-          }
-        }
-        .frame(height: height)
-      }
-    }
-  }
-
-  /// "+342 −61" for a row, compact.
-  @ViewBuilder private func lines(_ pr: PullRequest, size: CGFloat) -> some View {
-    if let added = pr.additions, let removed = pr.deletions {
-      HStack(spacing: size * 0.3) {
-        Text("+\(ShareCard.count(added))").foregroundStyle(Palette.open)
-        if removed > 0 {
-          Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
-        }
-      }
-      .font(.system(size: size, weight: .medium)).monospacedDigit().fixedSize()
-    }
-  }
-
-  /// "#428", with the repository's name when the card spans several.
-  private func reference(_ pr: PullRequest) -> String {
-    guard repositories.count > 1 else { return "#\(pr.number)" }
-    let name = pr.repository.split(separator: "/").last.map(String.init) ?? pr.repository
-    return "\(name) #\(pr.number)"
-  }
-
-  @ViewBuilder private func changes(_ pr: PullRequest) -> some View {
-    if let added = pr.additions, let removed = pr.deletions {
-      HStack(spacing: 10) {
-        Text("+\(ShareCard.count(added))").foregroundStyle(Palette.open)
-        Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
-      }
-      .font(.system(size: 22, weight: .medium)).monospacedDigit()
-    }
-  }
-
-  /// Over the sea: when the work ran, first merge to last, on the left; the lines added and
-  /// removed across every PR, in their colours, on the right.
-  private var footer: some View {
-    let added = pullRequests.compactMap(\.additions).reduce(0, +)
-    let removed = pullRequests.compactMap(\.deletions).reduce(0, +)
-    let shadow = Color(red: 0.03, green: 0.16, blue: 0.32).opacity(0.75)
-    return HStack(alignment: .lastTextBaseline, spacing: 14) {
-      if let span {
-        Text(span).font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-      }
-      Spacer()
-      Text("+\(ShareCard.count(added))").foregroundStyle(Color(red: 0.55, green: 0.95, blue: 0.6))
-      Text("−\(ShareCard.count(removed))").foregroundStyle(Color(red: 1, green: 0.62, blue: 0.6))
-      Text("lines").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-    }
-    .font(.system(size: 30, weight: .heavy)).monospacedDigit()
-    .shadow(color: shadow, radius: 5, y: 2)
-  }
-
-  /// "12 days", from the first merge to the last, both days counted.
+  /// "over 29 days", from the first merge to the last, both days counted; "in a day" for one.
   private var span: String? {
     let dates = pullRequests.compactMap(\.mergedAt).sorted()
     guard let first = dates.first, let last = dates.last else { return nil }
@@ -333,9 +48,8 @@ struct StackShareCard: View {
     let days =
       (calendar.dateComponents(
         [.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)
-      ).day ?? 0)
-      + 1
-    return days == 1 ? "1 day" : "\(days) days"
+      ).day ?? 0) + 1
+    return days == 1 ? "in a day" : "over \(days) days"
   }
 
   /// The card as a PNG, at twice its size.

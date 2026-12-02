@@ -127,6 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let additions: Int
         let deletions: Int
         let mergedAt: String?
+        var author: String?
+        var createdAt: String?
+        var changedFiles: Int?
       }
       guard let data = FileManager.default.contents(atPath: arguments[index + 1]),
         let entries = try? JSONDecoder().decode([Entry].self, from: data)
@@ -144,10 +147,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       if let path = environment["GITISLE_CARD_AVATAR"], let image = NSImage(contentsOfFile: path) {
         for pr in prs { images[pr.repository] = image }
       }
+      // One entry renders the single PR's card, as sharing one PR does.
+      if prs.count == 1, let entry = entries.first {
+        var pr = prs[0]
+        pr.author = entry.author
+        pr.createdAt = entry.createdAt.flatMap(Dates.parse)
+        let details = PullRequestDetails(
+          id: pr.id, author: entry.author, createdAt: pr.createdAt, additions: entry.additions,
+          deletions: entry.deletions, changedFiles: entry.changedFiles ?? 0)
+        let single = ShareCard(
+          pr: pr, details: details, repoImage: images.values.first,
+          authorImage: environment["GITISLE_CARD_AUTHOR_AVATAR"].flatMap(
+            NSImage.init(contentsOfFile:)))
+        guard let png = single.png() else { exit(1) }
+        try? png.write(to: URL(fileURLWithPath: arguments[index + 2]))
+        exit(0)
+      }
       let card = StackShareCard(
-        pullRequests: prs,
-        layout: environment["GITISLE_CARD_LAYOUT"].flatMap(StackShareCard.Layout.init) ?? .grid,
-        headline: environment["GITISLE_CARD_TITLE"], ownerImages: images)
+        pullRequests: prs, headline: environment["GITISLE_CARD_TITLE"],
+        repoImage: images.values.first, author: environment["GITISLE_CARD_AUTHOR"],
+        authorImage: environment["GITISLE_CARD_AUTHOR_AVATAR"].flatMap(
+          NSImage.init(contentsOfFile:)))
       guard let png = card.png() else { exit(1) }
       do {
         try png.write(to: URL(fileURLWithPath: arguments[index + 2]))
@@ -174,10 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       }
       let url = URL(fileURLWithPath: arguments[index + 2])
       let environment = ProcessInfo.processInfo.environment
-      let card = StackShareCard(
-        pullRequests: prs,
-        layout: environment["GITISLE_CARD_LAYOUT"].flatMap(StackShareCard.Layout.init) ?? .list,
-        headline: environment["GITISLE_CARD_TITLE"])
+      let card = StackShareCard(pullRequests: prs, headline: environment["GITISLE_CARD_TITLE"])
       guard let png = card.png() else { exit(1) }
       do {
         try png.write(to: url)
