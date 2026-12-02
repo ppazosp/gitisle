@@ -244,6 +244,55 @@ final class IslandStore {
   /// PRs whose failed checks are being started again, so their buttons wait.
   private(set) var rerunningChecks: Set<String> = []
 
+  /// A failed job's log, as it loads.
+  enum LogState {
+    case loading
+    case loaded(JobLog)
+    case failed(String)
+  }
+
+  /// Failed jobs' logs, read when their check opens, by job.
+  private(set) var jobLogs: [Int: LogState] = [:]
+  /// The job whose whole log fills the checks box, if any.
+  var fullLogJob: Int?
+
+  /// Reads a failed job's log once, when its check opens; it doesn't change after the job ends.
+  func loadJobLog(_ check: Check, in repository: String) {
+    guard let job = check.jobID else { return }
+    if case .loaded = jobLogs[job] { return }
+    if case .loading = jobLogs[job] { return }
+    guard !isDemo else {
+      jobLogs[job] = .loaded(JobLog(raw: Self.demoLog))
+      return
+    }
+    jobLogs[job] = .loading
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        let log = try await githubService.jobLog(repository: repository, jobID: job)
+        withAnimation(Motion.snappy) { jobLogs[job] = .loaded(log) }
+      } catch {
+        jobLogs[job] = .failed(error.localizedDescription)
+      }
+    }
+  }
+
+  /// Example data only: a failed test run's log.
+  private static let demoLog = """
+    ##[group]Run swift test
+    swift test
+    ##[endgroup]
+    Building for debugging...
+    Test Suite 'All tests' started
+    ✔ CacheTests.testWarmStart (0.012s)
+    ✔ CacheTests.testEviction (0.004s)
+    ✘ CacheTests.testExpiry (0.031s)
+    Sources/Core/Cache.swift:88: error: XCTAssertEqual failed: ("nil") is not equal to ("warm")
+    ✔ LoaderTests.testRetry (0.020s)
+    Executed 48 tests, with 1 failure in 2.41s
+    ##[error]Process completed with exit code 1.
+    """
+
   /// Runs a PR's failed Actions jobs again, as GitHub's "Re-run failed jobs" does, then reads
   /// its checks again once GitHub has queued them.
   func rerunFailedChecks(_ pr: PullRequest, checks: [Check]) {
@@ -1681,7 +1730,7 @@ final class IslandStore {
       Check(
         name: name, workflow: "CI", outcome: outcome, startedAt: started,
         completedAt: outcome == .running ? nil : started.addingTimeInterval(seconds),
-        url: pr.url, runID: 1, errors: errors)
+        url: pr.url, runID: 1, jobID: 1, errors: errors)
     }
     var checks = [
       check("lint", .passed, seconds: 41), check("build", .passed, seconds: 212),

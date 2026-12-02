@@ -641,6 +641,16 @@ private struct ChecksColumn: View {
 
   var body: some View {
     let checks = details.sortedChecks
+    if let job = store.fullLogJob, let check = checks.first(where: { $0.jobID == job }) {
+      FullLogView(store: store, pr: pr, check: check)
+        .padding(.leading, 18).padding(.trailing, 28)
+        .frame(maxWidth: .infinity)
+    } else {
+      list(checks)
+    }
+  }
+
+  private func list(_ checks: [Check]) -> some View {
     Column {
       ColumnHeader(systemImage: "checkmark.circle", title: "Checks") {
         HStack(spacing: 8) {
@@ -660,7 +670,7 @@ private struct ChecksColumn: View {
           .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight, alignment: .leading)
       }
       ForEach(Array(checks.enumerated()), id: \.element.id) { index, check in
-        CheckRow(check: check).arriving(index)
+        CheckRow(store: store, pr: pr, check: check).arriving(index)
       }
     }
     .padding(.leading, 18).padding(.trailing, 28)
@@ -998,45 +1008,73 @@ private struct CommentComposer: View {
   }
 }
 
-/// A check's state, its job's name, and how long it ran. A failed one links to its log.
+/// A check's state, its job's name, and how long it ran. A failed Actions job opens under its
+/// row to the end of its log; other checks open on GitHub.
 private struct CheckRow: View {
+  let store: IslandStore
+  let pr: PullRequest
   let check: Check
   @State private var hovered = false
+  @State private var expanded = false
+
+  private var opensLog: Bool { check.outcome == .failed && check.jobID != nil }
 
   var body: some View {
-    Button {
-      if let url = check.url { NSWorkspace.shared.open(url) }
-    } label: {
-      HStack(spacing: 9) {
-        Group {
-          switch check.outcome {
-          case .failed: GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
-          case .running: RunningRing(size: 12)
-          case .passed: GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
-          case .skipped:
-            Circle().stroke(.white.opacity(0.3), lineWidth: 1.5).frame(width: 11, height: 11)
-          }
+    VStack(alignment: .leading, spacing: 0) {
+      Button {
+        if opensLog {
+          if !expanded { store.loadJobLog(check, in: pr.repository) }
+          withAnimation(Motion.snappy) { expanded.toggle() }
+        } else if let url = check.url {
+          NSWorkspace.shared.open(url)
         }
-        .frame(width: 14)
-        Text(check.shortTitle).font(.system(size: 12))
-          .foregroundStyle(.white.opacity(check.outcome == .skipped ? 0.45 : 0.9)).lineLimit(1)
-        Spacer(minLength: 8)
-        if let time {
-          Text(time).font(.system(size: 12)).monospacedDigit()
-            .foregroundStyle(.white.opacity(0.4))
-        }
-        if check.outcome == .failed, check.url != nil {
-          Image(systemName: "text.alignleft").font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
+      } label: {
+        row
+      }
+      .buttonStyle(.plain)
+      .disabled(!opensLog && check.url == nil)
+      .smoothHover($hovered)
+      .hint(opensLog ? (expanded ? "Hide log" : "Show log") : check.title)
+      if expanded, let job = check.jobID {
+        LogPreview(store: store, check: check, job: job)
+          .padding(.leading, 23).padding(.top, 2).padding(.bottom, 10)
+          .transition(.opacity)
+      }
+    }
+  }
+
+  private var row: some View {
+    HStack(spacing: 9) {
+      Group {
+        switch check.outcome {
+        case .failed: GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+        case .running: RunningRing(size: 12)
+        case .passed: GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+        case .skipped:
+          Circle().stroke(.white.opacity(0.3), lineWidth: 1.5).frame(width: 11, height: 11)
         }
       }
-      .frame(height: PRDetailsView.rowHeight)
-      .contentShape(Rectangle())
+      .frame(width: 14)
+      Text(check.shortTitle).font(.system(size: 12))
+        .foregroundStyle(.white.opacity(check.outcome == .skipped ? 0.45 : 0.9)).lineLimit(1)
+      Spacer(minLength: 8)
+      if let time {
+        Text(time).font(.system(size: 12)).monospacedDigit()
+          .foregroundStyle(.white.opacity(0.4))
+      }
+      if opensLog {
+        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
+          .rotationEffect(.degrees(expanded ? 180 : 0))
+          .frame(width: 14)
+      } else if check.outcome == .failed, check.url != nil {
+        Image(systemName: "arrow.up.right").font(.system(size: 10.5, weight: .semibold))
+          .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.4))
+          .frame(width: 14)
+      }
     }
-    .buttonStyle(.plain)
-    .disabled(check.url == nil)
-    .smoothHover($hovered)
-    .hint(check.outcome == .failed ? "Open log" : check.title)
+    .frame(height: PRDetailsView.rowHeight)
+    .contentShape(Rectangle())
   }
 
   private var time: String? {
@@ -1044,6 +1082,169 @@ private struct CheckRow: View {
       return Format.duration(Date().timeIntervalSince(started))
     }
     return check.duration.map(Format.duration)
+  }
+}
+
+/// The end of a failed job's log, ending at the error, with ways to read the rest.
+private struct LogPreview: View {
+  let store: IslandStore
+  let check: Check
+  let job: Int
+
+  var body: some View {
+    switch store.jobLogs[job] {
+    case .loaded(let log):
+      VStack(alignment: .leading, spacing: 6) {
+        LogLines(lines: log.tail(14))
+          .padding(.horizontal, 8).padding(.vertical, 6)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.04)))
+        HStack(spacing: 2) {
+          LogIconButton(systemImage: "doc.on.doc", label: "Copy log") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(log.text, forType: .string)
+          }
+          LogIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: "Full log") {
+            withAnimation(Motion.snappy) { store.fullLogJob = job }
+          }
+          Spacer()
+          if let url = check.url {
+            LogIconButton(glyph: .github, label: "Open on GitHub") {
+              NSWorkspace.shared.open(url)
+            }
+          }
+        }
+        .padding(.horizontal, -5)
+      }
+    case .failed(let error):
+      Text("Couldn't read the log: \(error)").font(.system(size: 12))
+        .foregroundStyle(Palette.attention)
+    case .loading, .none:
+      HStack(spacing: 6) {
+        ProgressView().controlSize(.mini)
+        Text("Reading the log…").font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
+      }
+      .frame(height: PRDetailsView.rowHeight)
+    }
+  }
+}
+
+/// Log lines in monospace: step names dimmed with an arrow, errors in red.
+private struct LogLines: View {
+  let lines: [JobLog.Line]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+        Text(line.kind == .step ? "▸ \(line.text)" : line.text)
+          .font(.system(size: 11, design: .monospaced))
+          .foregroundStyle(
+            line.kind == .error
+              ? Palette.failed : .white.opacity(line.kind == .step ? 0.4 : 0.72)
+          )
+          .lineLimit(2).truncationMode(.tail)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .textSelection(.enabled)
+  }
+}
+
+/// A small grey icon button by a log, brighter under the pointer, named on hover.
+private struct LogIconButton: View {
+  var systemImage: String?
+  var glyph: Glyph?
+  let label: String
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Group {
+        if let glyph {
+          GlyphView(glyph: glyph, size: 13)
+        } else if let systemImage {
+          Image(systemName: systemImage).font(.system(size: 11.5, weight: .medium))
+        }
+      }
+      .foregroundStyle(.white.opacity(hovered ? 0.85 : 0.45))
+      .frame(width: 26, height: 24)
+      .background(
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+          .fill(.white.opacity(hovered ? 0.07 : 0))
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .smoothHover($hovered)
+    .hint(label)
+    .accessibilityLabel(label)
+  }
+}
+
+/// A failed job's whole log in the checks box, scrolled to its error, with a way back.
+private struct FullLogView: View {
+  let store: IslandStore
+  let pr: PullRequest
+  let check: Check
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Button {
+          withAnimation(Motion.snappy) { store.fullLogJob = nil }
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+            GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+            Text(check.shortTitle).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hint("Back to checks")
+        Rectangle().fill(Palette.hairline).frame(height: 1)
+        if case .loaded(let log) = store.jobLogs[check.jobID ?? 0] {
+          LogIconButton(systemImage: "doc.on.doc", label: "Copy log") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(log.text, forType: .string)
+          }
+        }
+        if let url = check.url {
+          LogIconButton(glyph: .github, label: "Open on GitHub") {
+            NSWorkspace.shared.open(url)
+          }
+        }
+      }
+      .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
+      .frame(height: PRDetailsView.columnHeaderHeight)
+      if case .loaded(let log) = store.jobLogs[check.jobID ?? 0] {
+        ScrollViewReader { reader in
+          IslandScroll {
+            LazyVStack(alignment: .leading, spacing: 1) {
+              ForEach(Array(log.lines.enumerated()), id: \.offset) { index, line in
+                Text(line.kind == .step ? "▸ \(line.text)" : line.text)
+                  .font(.system(size: 11, design: .monospaced))
+                  .foregroundStyle(
+                    line.kind == .error
+                      ? Palette.failed : .white.opacity(line.kind == .step ? 0.4 : 0.72)
+                  )
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .background(index == log.errorIndex ? Palette.failed.opacity(0.12) : .clear)
+                  .id(index)
+              }
+            }
+            .padding(8)
+            .textSelection(.enabled)
+          }
+          .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.04)))
+          .padding(.bottom, 10)
+          .onAppear {
+            if let error = log.errorIndex { reader.scrollTo(error, anchor: .center) }
+          }
+        }
+      }
+    }
   }
 }
 
