@@ -271,7 +271,7 @@ private struct StackChip: View {
     }
     .buttonStyle(.plain)
     .disabled(current)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(pr.title)
   }
 }
@@ -302,12 +302,10 @@ private struct Column<Header: View, Rows: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       header
-      ScrollView {
+      IslandScroll {
         VStack(spacing: 0) { rows }
           .padding(.bottom, 10)
       }
-      // Like the rest of the island, without a scroll bar over the rows.
-      .scrollIndicators(.never)
     }
   }
 }
@@ -390,7 +388,7 @@ private struct FolderRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(name)
   }
 }
@@ -421,7 +419,7 @@ private struct FileRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(file.path)
   }
 }
@@ -535,7 +533,7 @@ private struct CheckRow: View {
     }
     .buttonStyle(.plain)
     .disabled(check.url == nil)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(check.outcome == .failed ? "Open log" : check.title)
   }
 
@@ -612,11 +610,10 @@ private struct FileDiffView: View {
       }
       .font(.system(size: 12))
       .frame(height: PRDetailsView.columnHeaderHeight)
-      ScrollView {
+      IslandScroll {
         content
           .padding(.bottom, 12)
       }
-      .scrollIndicators(.never)
     }
     .padding(.horizontal, 28)
   }
@@ -881,7 +878,7 @@ private struct LayoutButton: View {
         .frame(width: 28, height: 26).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(label)
   }
 }

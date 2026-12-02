@@ -242,7 +242,7 @@ private struct MorePRsRow: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .onHover { hovered = $0 }
+      .smoothHover($hovered)
       .disabled(!hasHiddenPRs && store.githubRefreshing)
       .hint("Load more PRs")
       if !hasHiddenPRs, let error = store.morePRsError {
@@ -298,7 +298,7 @@ private struct RepositoryHeader: View {
       )
       .contentShape(Rectangle())
       .onTapGesture(perform: toggle)
-      .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+      .smoothHover($hovered)
       .accessibilityElement(children: .contain)
       .accessibilityLabel(
         "\(section.repository), \(section.pullRequests.count) pull requests, "
@@ -395,7 +395,7 @@ private struct ActivitySearchField: View {
         .accessibilityHidden(true)
     }
     .contentShape(capsule)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
   }
 }
 
@@ -546,7 +546,7 @@ private struct StateChip: View {
           .accessibilityHidden(true)
       }
     }
-    .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+    .smoothHover($hovered)
     .hint(helpText)
     .accessibilityLabel("\(group.label), \(count)")
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -724,7 +724,7 @@ struct PRRow: View {
     .overlayPreferenceValue(PRNumberBounds.self) {
       PRNumberLink(url: pr.url, bounds: $0, hovered: $numberHovered)
     }
-    .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+    .smoothHover($hovered)
     .onAppear {
       if store.previewHover == pr.id {
         hovered = true
@@ -829,14 +829,14 @@ private struct BoardView: View {
     .onChange(of: store.sections.map(\.group)) { report(heights) }
   }
 
-  /// An empty column's placeholder sits in the middle of a typical board's height, and of
-  /// the board's own when the other columns are shorter, so it never hangs below them. Only
+  /// An empty column's placeholder sits in the middle of the board as tall as it shows: the
+  /// tallest column with PRs, up to the island's limit, past which columns scroll. Only
   /// columns with PRs count, so the placeholder never sizes itself.
   private var emptyHeight: CGFloat {
     let filled = Set(store.sections.filter { !$0.pullRequests.isEmpty }.map(\.group))
     let tallest = heights.filter { filled.contains($0.key) }.values.max() ?? 0
     // The header, its spacing, and the column's padding sit above and below the placeholder.
-    return min(240, max(110, tallest - 46))
+    return max(110, min(tallest, heightLimit) - 46)
   }
 
   /// The tallest visible column sets the island height. Before GitHub answers there are no
@@ -944,7 +944,9 @@ private struct BoardColumnHeader: View {
                   shown in
                   HStack(spacing: 4) {
                     ForEach(ordered.prefix(shown), id: \.self) { repo in
-                      badge(repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo])
+                      badge(
+                        repo, count: repositories[repo]?.count ?? 0, owner: repositories[repo],
+                        open: open)
                     }
                     if shown < ordered.count { more(ordered.count - shown, open: open) }
                   }
@@ -963,18 +965,21 @@ private struct BoardColumnHeader: View {
 
   /// One repository's PRs in this column: its owner's avatar, its name and a count, in grey
   /// so the column's title keeps the colour.
-  private func badge(_ repo: String, count: Int, owner pulls: [PullRequest]?) -> some View {
+  private func badge(_ repo: String, count: Int, owner pulls: [PullRequest]?, open: Bool)
+    -> some View
+  {
     let name = repo.split(separator: "/").last.map(String.init) ?? repo
     let label = "\(repo), \(count) \(section.group.label.lowercased()) pull requests"
     return HStack(spacing: 4) {
       RepoAvatar(url: pulls?.lazy.compactMap(\.ownerAvatar).first, size: 12)
-      Text(name).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+      Text(name).foregroundStyle(.white.opacity(open ? 0.95 : 0.75)).lineLimit(1)
       Text("\(count)").monospacedDigit()
     }
     .font(.system(size: 11, weight: .semibold))
-    .foregroundStyle(.white.opacity(0.6))
+    .foregroundStyle(.white.opacity(open ? 0.8 : 0.6))
     .padding(.horizontal, 6).padding(.vertical, 4)
-    .background(Capsule().fill(.white.opacity(0.08)))
+    // The list covers every repository, so every badge lights up with the "+N" while it's open.
+    .background(Capsule().fill(.white.opacity(open ? 0.16 : 0.08)))
     .fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
@@ -1051,7 +1056,7 @@ private struct PRCard: View {
     .overlayPreferenceValue(PRNumberBounds.self) {
       PRNumberLink(url: pr.url, bounds: $0, hovered: $numberHovered)
     }
-    .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+    .smoothHover($hovered)
     .onAppear {
       if store.previewHover == pr.id {
         hovered = true

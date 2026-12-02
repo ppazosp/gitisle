@@ -308,7 +308,7 @@ struct AccountChip: View {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+    .smoothHover($hovered)
     .hint("Open GitHub profile")
     .accessibilityLabel("Signed in to GitHub as \(login)")
   }
@@ -362,7 +362,7 @@ private struct NotificationEventRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .accessibilityRepresentation { Toggle(label, isOn: $isOn).toggleStyle(.checkbox) }
   }
 }

@@ -38,6 +38,8 @@ struct Dropdown {
   var maxWidth: CGFloat
   /// Lines the dropdown up with the control's trailing edge, for controls on the right.
   var trailing: Bool
+  /// Opened by hovering, so it also closes once the pointer leaves the control and the list.
+  var closesOnUnhover = false
 
   /// The expanded island's coordinate space, where anchors are measured.
   static let space = "dropdown"
@@ -134,7 +136,9 @@ struct DropdownButton<Label: View>: View {
   }
 
   private func open() -> Dropdown {
-    Dropdown(id: id, anchor: frame, sections: sections(), maxWidth: maxWidth, trailing: trailing)
+    Dropdown(
+      id: id, anchor: frame, sections: sections(), maxWidth: maxWidth, trailing: trailing,
+      closesOnUnhover: opensOnHover)
   }
 }
 
