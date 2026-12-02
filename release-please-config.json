@@ -8,6 +8,7 @@
   "packages": {
     ".": {
       "package-name": "gitisle",
+      "release-as": "0.5.0",
       "extra-files": [
         "Resources/Info.plist"
       ],
