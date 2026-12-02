@@ -52,7 +52,7 @@ struct PRDetailsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           // The columns' headers from what the list already knows, so loading doesn't jump.
-          LoadingColumns(pr: pr)
+          LoadingColumns(store: store, pr: pr)
             .transition(.opacity)
         }
       }
@@ -1120,11 +1120,9 @@ private struct LogPreview: View {
       Text("Couldn't read the log: \(error)").font(.system(size: 12))
         .foregroundStyle(Palette.attention)
     case .loading, .none:
-      HStack(spacing: 6) {
-        ProgressView().controlSize(.mini)
-        Text("Reading the log…").font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
-      }
-      .frame(height: PRDetailsView.rowHeight)
+      ProgressView().controlSize(.small)
+        .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight * 2)
+        .accessibilityLabel("Reading the log")
     }
   }
 }
@@ -1334,13 +1332,11 @@ private struct FileDiffView: View {
       Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
     } else {
-      HStack(spacing: 8) {
-        ProgressView().controlSize(.small)
-        Text("Loading the changes…").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
-      }
-      // In the middle of the diff's space, not at its top.
-      .frame(maxWidth: .infinity)
-      .containerRelativeFrame(.vertical)
+      ProgressView().controlSize(.small)
+        .accessibilityLabel("Loading the changes")
+        // In the middle of the diff's space, not at its top.
+        .frame(maxWidth: .infinity)
+        .containerRelativeFrame(.vertical)
     }
   }
 }
@@ -1487,7 +1483,10 @@ private enum DiffStyle {
 /// The two columns while the page loads: their headers with what the list already knows, and
 /// a spinner in the middle of each.
 private struct LoadingColumns: View {
+  let store: IslandStore
   let pr: PullRequest
+  /// The comments' share of the column, as the loaded page keeps it, so nothing moves.
+  @AppStorage("commentsShare") private var share = 0.5
 
   var body: some View {
     GeometryReader { proxy in
@@ -1501,36 +1500,57 @@ private struct LoadingColumns: View {
         .padding(.leading, 28).padding(.trailing, 18)
         .frame(width: proxy.size.width * 0.57)
         Rectangle().fill(Palette.hairline).frame(width: 1)
-        VStack(spacing: 0) {
-          ColumnHeader(systemImage: "checkmark.circle", title: "Checks") {
-            if let summary = pr.checkSummary {
-              HStack(spacing: 8) {
-                if summary.failed > 0 {
-                  HStack(spacing: 4) {
-                    GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
-                    Text("\(summary.failed)")
-                  }
-                }
-                if summary.pending > 0 {
-                  HStack(spacing: 4) {
-                    RunningRing(size: 11)
-                    Text("\(summary.pending)")
-                  }
-                }
-                if summary.passed > 0 {
-                  HStack(spacing: 4) {
-                    GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
-                    Text("\(summary.passed)")
-                  }
-                }
+        GeometryReader { column in
+          let total = column.size.height
+          let comments = ChecksAndComments.commentsHeight(share: share, total: total)
+          VStack(spacing: 0) {
+            checks
+              .padding(.leading, 18).padding(.trailing, 28)
+              .frame(height: max(0, total - comments - ChecksAndComments.handle), alignment: .top)
+            DividerHandle()
+            VStack(spacing: 0) {
+              ColumnHeader(systemImage: "bubble.left", title: "Comments") { EmptyView() }
+              Spinner()
+              CommentComposer(store: store, pr: pr)
+                .padding(.top, 6).padding(.bottom, 12)
+            }
+            .padding(.leading, 18).padding(.trailing, 28)
+            .frame(height: comments, alignment: .top)
+          }
+        }
+      }
+    }
+  }
+
+  /// The checks' header from what the list knows, over a spinner.
+  private var checks: some View {
+    VStack(spacing: 0) {
+      ColumnHeader(systemImage: "checkmark.circle", title: "Checks") {
+        if let summary = pr.checkSummary {
+          HStack(spacing: 8) {
+            if summary.failed > 0 {
+              HStack(spacing: 4) {
+                GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+                Text("\(summary.failed)")
               }
-              .monospacedDigit()
+            }
+            if summary.pending > 0 {
+              HStack(spacing: 4) {
+                RunningRing(size: 11)
+                Text("\(summary.pending)")
+              }
+            }
+            if summary.passed > 0 {
+              HStack(spacing: 4) {
+                GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+                Text("\(summary.passed)")
+              }
             }
           }
-          Spinner()
+          .monospacedDigit()
         }
-        .padding(.leading, 18).padding(.trailing, 28)
       }
+      Spinner()
     }
   }
 }

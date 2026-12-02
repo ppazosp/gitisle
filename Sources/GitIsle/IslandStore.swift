@@ -521,6 +521,8 @@ final class IslandStore {
     detailsError = nil
     guard let id = detailsID else { return }
     if isDemo {
+      // `--loading` captures the page while it loads.
+      if CommandLine.arguments.contains("--loading") { return }
       // A tour shows the page loading, as it does against GitHub.
       guard touring else {
         pullRequestDetails[id] = demoDetails(id)
