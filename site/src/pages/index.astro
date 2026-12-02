@@ -129,7 +129,7 @@ const steps = [
     width: min(1280px, calc(100vw - 2 * var(--side, 120px)));
     min-height: var(--notch-h, 72svh);
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 40px;
     padding: 0 48px;
     /* The shore's innermost sand, with a little grain so it reads as sand, not paint. */
@@ -152,16 +152,19 @@ const steps = [
     gap: 22px;
     padding: 48px 0;
   }
+  /* Drawn into the sand: wide, open letters pressed in, a shadow inside the top of each
+     stroke and the light catching its lower lip. */
   h1 {
     margin: 0;
-    font-size: clamp(32px, 3.6vw, 54px);
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.045em;
-    color: var(--written);
+    font-size: clamp(30px, 3.4vw, 50px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 0.02em;
+    color: #8a6630;
     text-shadow:
-      0 1px 0 rgba(255, 250, 230, 0.7),
-      0 -1px 0 rgba(110, 80, 30, 0.25);
+      0 2px 0 rgba(255, 250, 230, 0.75),
+      0 -1px 1px rgba(90, 60, 20, 0.35),
+      0 0 1px rgba(90, 60, 20, 0.2);
   }
   .sub {
     margin: 0;
