@@ -153,30 +153,36 @@ struct StackShareCard: View {
     }
   }
 
-  /// Two columns of compact PRs: up to ten, the last cell saying how many more past that.
+  /// Two columns of one-line PRs, the merged mark, the title and its number, so ten fit;
+  /// past ten, the last cell says how many more. The lines changed are summed on the sea.
   private var grid: some View {
     let limit = 10
     let overflow = pullRequests.count > limit
     let shown = Array(pullRequests.prefix(overflow ? limit - 1 : limit))
-    let rowsPerColumn = max(1, Int((Double(shown.count + (overflow ? 1 : 0)) / 2).rounded(.up)))
-    let height = min(96, (Self.listHeight + 20) / CGFloat(rowsPerColumn))
+    let cells = shown.count + (overflow ? 1 : 0)
+    // Up to five fill one column with larger rows; more split into two.
+    let columns = cells <= 5 ? 1 : 2
+    let rowsPerColumn = max(1, Int((Double(cells) / Double(columns)).rounded(.up)))
+    let height = min(columns == 1 ? 96 : 84, Self.listHeight / CGFloat(rowsPerColumn))
+    let titleSize: CGFloat = columns == 1 ? (height >= 90 ? 34 : 30) : 24
     return LazyVGrid(
-      columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible(), spacing: 36)],
+      columns: Array(repeating: GridItem(.flexible(), spacing: 40), count: columns),
       alignment: .leading, spacing: 0
     ) {
       ForEach(shown, id: \.id) { pr in
         HStack(spacing: 14) {
-          GlyphView(glyph: .merge, size: 22).foregroundStyle(Palette.merged)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(pr.title).font(.system(size: 23, weight: .semibold)).lineLimit(1)
-            HStack(spacing: 12) {
-              Text(verbatim: reference(pr)).foregroundStyle(.white.opacity(0.42))
-              changes(pr)
-            }
-            .font(.system(size: 18, weight: .medium))
-          }
+          GlyphView(glyph: .merge, size: columns == 1 ? 26 : 22).foregroundStyle(Palette.merged)
+          Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
+          Spacer(minLength: 8)
+          Text(verbatim: "#\(pr.number)").font(
+            .system(size: columns == 1 ? 24 : 20, weight: .medium)
+          )
+          .foregroundStyle(.white.opacity(0.4)).fixedSize()
         }
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .overlay(alignment: .bottom) {
+          Rectangle().fill(.white.opacity(0.07)).frame(height: 1)
+        }
       }
       if overflow {
         Text("and \(pullRequests.count - shown.count) more")

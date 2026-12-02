@@ -30,6 +30,12 @@ import UserNotifications
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+  /// Example data only: titles for the extra PRs a long share card shows.
+  static let morePullRequestTitles = [
+    "Retry webhooks with backoff", "Dark mode for the dashboard", "Trim the bundle by 40%",
+    "Paginate the audit log", "Fix flaky login test", "Cache avatars on disk",
+  ]
+
   var store: IslandStore?
   var island: IslandPanelController?
   private var settingsObserver: NSObjectProtocol?
@@ -118,6 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       // Example data has one merged PR; the card shows merged ones, so these merge in turn.
       let prs = ids.enumerated().compactMap { offset, id -> PullRequest? in
         guard var pr = store.github?.pullRequests.first(where: { $0.id == id }) else { return nil }
+        // A repeated example stands in for another PR, so a card can show more than six.
+        if ids.prefix(offset).contains(id) {
+          pr.id = "\(id)-\(offset)"
+          pr.number += 20 + offset
+          pr.title = Self.morePullRequestTitles[offset % Self.morePullRequestTitles.count]
+        }
         pr.state = "MERGED"
         pr.mergedAt = Date().addingTimeInterval(-Double(ids.count - offset) * 86_400)
         return pr
