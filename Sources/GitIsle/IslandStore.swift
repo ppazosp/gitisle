@@ -1426,6 +1426,11 @@ final class IslandStore {
     return nil
   }
 
+  /// Example data only: "Load more PRs" as it is after GitHub's servers failed, for captures.
+  func previewServerError() {
+    morePRsError = GitHubService.serverErrorMessage
+  }
+
   func loadMorePRs(in group: PRGroup? = nil) async {
     guard !githubRefreshing, var snapshot = github,
       let source = nextPRPage(in: group, snapshot: snapshot)

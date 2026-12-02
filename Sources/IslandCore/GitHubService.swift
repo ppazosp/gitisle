@@ -436,14 +436,13 @@ public actor GitHubService {
             gh, arguments: ["api", "graphql", "--input", "-"], input: body)
           break
         } catch let ProcessFailure.failed(message) {
-          guard let status = Self.serverError(message) else { throw ProcessFailure.failed(message) }
+          guard Self.serverError(message) != nil else { throw ProcessFailure.failed(message) }
           if reads, attempt == 0 {
             attempt += 1
             try await Task.sleep(for: .seconds(1.5))
             continue
           }
-          throw ProcessFailure.failed(
-            "GitHub had a server error (\(status)). Try again in a moment.")
+          throw ProcessFailure.failed(Self.serverErrorMessage)
         }
       }
     }
@@ -466,6 +465,11 @@ public actor GitHubService {
     }
     return json
   }
+
+  /// What to say when GitHub's servers fail twice: that it's GitHub, not you, and what to do.
+  /// The status stays out of it; it means nothing to most people.
+  public static let serverErrorMessage =
+    "GitHub isn't responding right now. Try again in a minute."
 
   /// The status of a GitHub server error in `gh`'s message, such as 502 in "gh: HTTP 502";
   /// nil for any other failure.

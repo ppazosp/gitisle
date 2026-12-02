@@ -95,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     if let index = arguments.firstIndex(of: "--fold"), arguments.count > index + 1, store.isDemo {
       store.toggleStack(arguments[index + 1])
     }
+    // `--server-error` shows "Load more PRs" after GitHub's servers failed.
+    if arguments.contains("--server-error"), store.isDemo { store.previewServerError() }
     // `--dropdown <id>` opens a dropdown once its control is laid out.
     if let index = arguments.firstIndex(of: "--dropdown"), arguments.count > index + 1,
       store.isDemo
