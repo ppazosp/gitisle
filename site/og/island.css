@@ -77,3 +77,27 @@ h1 {
   display: block;
   width: 100%;
 }
+/* Who made it, on the sea under the island, as in the site's footer. */
+.maker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.9);
+}
+.maker img {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  filter: grayscale(1);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+}
+.maker strong {
+  color: #fff;
+  font-weight: 600;
+}
