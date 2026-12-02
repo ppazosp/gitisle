@@ -885,8 +885,9 @@ private struct ExpandedIsland: View {
           ?? sharing.anchor.repository
         (Text(verbatim: owner).foregroundStyle(.white.opacity(0.5)) + Text(verbatim: name))
           .font(.system(size: 13, weight: .medium)).lineLimit(1)
+        FooterButton(glyph: nil, systemImage: "xmark", label: "Close") { store.closeSharing() }
       }
-      .padding(.leading, 22).padding(.trailing, 28)
+      .padding(.horizontal, 22)
       .frame(height: Self.headerHeight)
     } else if let pr = store.detailsPullRequest {
       HStack(spacing: 10) {

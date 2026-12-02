@@ -446,6 +446,11 @@ final class IslandStore {
     }
   }
 
+  /// Leaves sharing from any step, back to the page it was opened from.
+  func closeSharing() {
+    withAnimation(Motion.snappy) { sharing = nil }
+  }
+
   /// Back one step: from the card to the picker, or out of sharing.
   func shareBack() {
     withAnimation(Motion.snappy) {

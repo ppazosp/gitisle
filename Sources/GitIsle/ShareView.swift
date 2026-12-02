@@ -282,23 +282,15 @@ private struct ShareCardPage: View {
   @State private var flashing = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// The room the preview may take: the island's limit less the title box and the buttons.
+  /// The room the preview may take: the island's limit less the row of title and buttons.
   private var previewLimit: CGFloat {
     max(
       160,
-      heightLimit - ShareView.padding.top - ShareView.padding.bottom - 26 - 20
-        - (session.several ? 38 : 0))
+      heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 10)
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if session.several {
-        ShareTextField(
-          placeholder: "Title, such as “MCP Overhaul”",
-          text: Binding(
-            get: { store.sharing?.title ?? "" }, set: { store.sharing?.title = $0 }),
-          systemImage: "character.cursor.ibeam")
-      }
       // As wide as the page and as tall as the card is for that width, smaller only when the
       // island can't fit it.
       Color.clear
@@ -329,8 +321,17 @@ private struct ShareCardPage: View {
         }
         .scaleEffect(flashing && !reduceMotion ? 0.975 : 1)
         .frame(maxWidth: .infinity)
+      // The title beside the buttons, where the eye goes after the card, not above it.
       HStack(spacing: 8) {
-        Spacer()
+        if session.several {
+          ShareTextField(
+            placeholder: "Title, such as “MCP Overhaul”",
+            text: Binding(
+              get: { store.sharing?.title ?? "" }, set: { store.sharing?.title = $0 }),
+            systemImage: "character.cursor.ibeam")
+        } else {
+          Spacer()
+        }
         Button(done == "Saved" ? "Saved" : "Save") {
           if store.saveShare() { acted("Saved") }
         }
