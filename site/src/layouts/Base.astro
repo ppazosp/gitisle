@@ -11,10 +11,11 @@ const { title, description } = Astro.props;
 const site = Astro.site;
 const url = site ? new URL(Astro.url.pathname, site).href : Astro.url.pathname;
 // Bump the version when og.png changes: Slack and others cache previews by URL for weeks.
-const ogImage = site ? new URL('/og.png?v=4', site).href : '/og.png?v=4';
+const ogImage = site ? new URL('/og.png?v=5', site).href : '/og.png?v=5';
 // Slack gets og-square.png at this address instead (vercel-output-config.json), made for the
 // square thumbnail it sometimes crops from the centre.
-const ogImageAlt = 'GitIsle: your pull requests, in the notch. The island listing pull requests by repository.';
+const ogImageAlt =
+  "GitIsle: your pull requests, in the notch. Written in the sand of GitIsle's island, beside the notch listing pull requests by repository.";
 ---
 
 <html lang="en">
