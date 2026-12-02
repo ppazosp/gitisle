@@ -176,50 +176,62 @@ struct StackShareCard: View {
     }
   }
 
-  /// The most PRs a card lists; past that, the last tile says how many more.
-  static let maxTiles = 20
-
-  /// Columns for a number of PRs: few get big cards, many get a denser grid.
-  static func columns(_ count: Int) -> Int {
-    switch count {
-    case ...1: 1
-    case 2...4: 2
-    case 5...9: 3
-    case 10...16: 4
-    default: 5
+  /// Up to four PRs as the board's own cards, each filling its share of the notch; more as
+  /// the list's own rows, down to "and N more".
+  @ViewBuilder private var grid: some View {
+    if pullRequests.count <= 4 {
+      cards
+    } else {
+      list
     }
   }
 
-  /// The PRs as the board's own cards, with their lines at the bottom right, scaled up to
-  /// fill the notch: as big as their share of it allows.
-  private var grid: some View {
-    let overflow = pullRequests.count > Self.maxTiles
-    let shown = Array(pullRequests.prefix(overflow ? Self.maxTiles - 1 : Self.maxTiles))
-    let cells = shown.count + (overflow ? 1 : 0)
-    let columns = Self.columns(cells)
-    let rows = max(1, Int((Double(cells) / Double(columns)).rounded(.up)))
-    let gap: CGFloat = columns >= 4 ? 12 : 16
+  private var cards: some View {
+    let count = max(1, pullRequests.count)
+    let columns = count == 4 ? 2 : count
+    let rows = count == 4 ? 2 : 1
+    let gap: CGFloat = 18
     let width = (Self.notch.width - 96 - gap * CGFloat(columns - 1)) / CGFloat(columns)
     let height = (Self.listHeight - gap * CGFloat(rows - 1)) / CGFloat(rows)
-    // The board's card is about 240 wide and 86 tall; scale it to the cell, keeping its shape.
-    let scale = min(width / 240, height / 86, 3)
+    // Scaled from the board's card, about 240 by 86, as far as the cell allows either way;
+    // the card then stretches to fill the cell, so its corners keep their proportion.
+    // A lone card stops short of filling the height with type, so its title keeps two lines.
+    let scale = min(width / 240, height / 86, count == 1 ? 2.7 : .infinity)
     return LazyVGrid(
       columns: Array(repeating: GridItem(.fixed(width), spacing: gap), count: columns),
       alignment: .leading, spacing: gap
     ) {
-      ForEach(shown, id: \.id) { pr in
-        PRCardFace(pr: pr, avatar: ownerImages[pr.repository]) {
-          lines(pr, size: 11.5)
+      ForEach(pullRequests, id: \.id) { pr in
+        PRCardFace(pr: pr, numberLink: true, avatar: ownerImages[pr.repository], fills: true) {
+          EmptyView()
         }
-        .frame(width: width / scale, alignment: .topLeading)
+        .frame(width: width / scale, height: height / scale)
         .scaleEffect(scale, anchor: .topLeading)
         .frame(width: width, height: height, alignment: .topLeading)
       }
+    }
+  }
+
+  private var list: some View {
+    let overflow = pullRequests.count > Self.maxRows
+    let shown = Array(pullRequests.prefix(overflow ? Self.maxRows - 1 : Self.maxRows))
+    let rows = CGFloat(shown.count + (overflow ? 1 : 0))
+    let height = Self.listHeight / rows
+    let width = Self.notch.width - 96
+    // The list's row is about 41 tall; scaled to its share of the notch.
+    let scale = min(height / 41, 2.2)
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(shown, id: \.id) { pr in
+        PRRowFace(pr: pr, numberLink: true) { EmptyView() }
+          .frame(width: width / scale)
+          .scaleEffect(scale, anchor: .topLeading)
+          .frame(width: width, height: height, alignment: .topLeading)
+      }
       if overflow {
-        Text("+\(pullRequests.count - shown.count) more")
-          .font(.system(size: 13 * scale, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.55))
-          .frame(width: width, height: height)
+        Text("and \(pullRequests.count - shown.count) more")
+          .font(.system(size: 12.5 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+          .padding(.leading, 36 * scale)
+          .frame(width: width, height: height, alignment: .leading)
       }
     }
   }
@@ -313,19 +325,17 @@ struct StackShareCard: View {
     .shadow(color: shadow, radius: 5, y: 2)
   }
 
-  /// "Nov 20 – Dec 1 · 12 days", from the first merge to the last; one date for a single day.
+  /// "12 days", from the first merge to the last, both days counted.
   private var span: String? {
     let dates = pullRequests.compactMap(\.mergedAt).sorted()
     guard let first = dates.first, let last = dates.last else { return nil }
-    let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
     let calendar = Calendar.current
     let days =
       (calendar.dateComponents(
         [.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)
       ).day ?? 0)
       + 1
-    if days <= 1 { return first.formatted(day) }
-    return "\(first.formatted(day)) – \(last.formatted(day)) · \(days) days"
+    return days == 1 ? "1 day" : "\(days) days"
   }
 
   /// The card as a PNG, at twice its size.
