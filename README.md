@@ -47,8 +47,9 @@ GitIsle reads from GitHub, and changes something there only when you click to,
 such as re-running a PR's failed checks. It never acts on its own, and never
 reviews, comments, or marks notifications as read.
 
-On a PR's page, click a branch name to copy it. When a PR has failed GitHub
-Actions jobs, **Re-run failed** in its checks runs them again, as on GitHub. The latest comments
+On a PR's page, click a branch name to copy it. A failed GitHub Actions check
+opens to the end of its log, with the whole log a click away, and **Re-run
+failed** in the checks runs failed jobs again, as on GitHub. The latest comments
 and reviews sit under the checks, with a box to add one.
 
 The PR's number badge changes its state, with GitHub's own wording: **Ready for

@@ -501,7 +501,7 @@ extension GitHubService {
             nodes {
               __typename
               ... on CheckRun {
-                name status conclusion detailsUrl startedAt completedAt
+                name databaseId status conclusion detailsUrl startedAt completedAt
                 annotations(first: 10) { nodes { annotationLevel path message location { start { line } } } }
                 checkSuite { workflowRun { databaseId workflow { name } } }
               }
@@ -753,6 +753,27 @@ extension GitHubService {
     return result
   }
 
+  /// A GitHub Actions job's log, as plain text. One REST request, which spends no GraphQL
+  /// points; read only when someone opens a failed check, since a log can run to megabytes.
+  public func jobLog(repository: String, jobID: Int) async throws -> JobLog {
+    guard Self.isRepository(repository), jobID > 0 else {
+      throw ProcessFailure.failed("That check's log can't be read.")
+    }
+    let path = "repos/\(repository)/actions/jobs/\(jobID)/logs"
+    let output: Data
+    if let restTransport {
+      output = try await restTransport(path)
+    } else {
+      guard let gh = ProcessRunner.executable("gh") else {
+        throw ProcessFailure.unavailable("GitHub CLI (gh)")
+      }
+      // Logs carry the terminal's colour codes; gh refuses to pass them on without this.
+      output = try await ProcessRunner.run(
+        gh, arguments: ["api", path, "--allow-escape-sequences"])
+    }
+    return JobLog(raw: String(decoding: output, as: UTF8.self))
+  }
+
   /// "owner/name" and nothing else, so it can't reach another endpoint inside a REST path.
   static func isRepository(_ repository: String) -> Bool {
     let parts = repository.split(separator: "/", omittingEmptySubsequences: false)
@@ -788,7 +809,7 @@ extension GitHubService {
       statusCheckRollup { contexts(first: 100) { nodes {
         __typename
         ... on CheckRun {
-          name status conclusion detailsUrl startedAt completedAt
+          name databaseId status conclusion detailsUrl startedAt completedAt
           checkSuite { workflowRun { databaseId workflow { name } } }
         }
         ... on StatusContext { context state targetUrl description }
@@ -851,6 +872,7 @@ extension GitHubService {
       startedAt: (node["startedAt"] as? String).flatMap(Dates.parse),
       completedAt: (node["completedAt"] as? String).flatMap(Dates.parse),
       url: link(node["detailsUrl"]), runID: run?["databaseId"] as? Int,
+      jobID: run == nil ? nil : node["databaseId"] as? Int,
       errors: Check.errors(annotations))
   }
 }

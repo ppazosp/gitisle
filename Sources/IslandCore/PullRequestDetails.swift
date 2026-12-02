@@ -269,6 +269,8 @@ public struct Check: Equatable, Sendable, Identifiable {
   /// The GitHub Actions run the job belongs to; nil for other apps' checks and statuses, which
   /// only the app that reported them can run again.
   public var runID: Int?
+  /// The GitHub Actions job, whose log can be read; nil for other apps' checks and statuses.
+  public var jobID: Int?
   /// A status's own explanation, such as Vercel's "Deployment has failed".
   public var summary: String?
   /// The errors worth reading, without runner noise.
@@ -309,8 +311,8 @@ public struct Check: Equatable, Sendable, Identifiable {
 
   public init(
     name: String, workflow: String? = nil, outcome: Outcome, startedAt: Date? = nil,
-    completedAt: Date? = nil, url: URL? = nil, runID: Int? = nil, summary: String? = nil,
-    errors: [Annotation] = []
+    completedAt: Date? = nil, url: URL? = nil, runID: Int? = nil, jobID: Int? = nil,
+    summary: String? = nil, errors: [Annotation] = []
   ) {
     self.name = name
     self.workflow = workflow
@@ -319,6 +321,7 @@ public struct Check: Equatable, Sendable, Identifiable {
     self.completedAt = completedAt
     self.url = url
     self.runID = runID
+    self.jobID = jobID
     self.summary = summary
     self.errors = errors
   }
