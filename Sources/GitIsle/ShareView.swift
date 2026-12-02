@@ -83,6 +83,12 @@ struct ShareView: View {
 
   static let padding = EdgeInsets(top: 12, leading: 28, bottom: 10, trailing: 28)
 
+  /// Both steps' height, so going from the picker to the card and back doesn't resize the
+  /// island: as tall as it allows, up to about eight rows of PRs.
+  static func stepHeight(_ limit: CGFloat) -> CGFloat {
+    min(474, max(260, limit - padding.top - padding.bottom))
+  }
+
   var body: some View {
     ZStack(alignment: .top) {
       if let session = store.sharing {
@@ -118,13 +124,6 @@ private struct SharePicker: View {
   let store: IslandStore
   let session: ShareSession
   @Environment(\.activityHeightLimit) private var heightLimit
-
-  /// The list's height: fixed, whatever it holds or while it loads, so the island doesn't
-  /// shrink and grow as rows arrive. As tall as the island allows, up to about eight rows.
-  private var listHeight: CGFloat {
-    min(
-      400, max(120, heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 26 - 20))
-  }
 
   var body: some View {
     let visible = session.visible
@@ -165,7 +164,7 @@ private struct SharePicker: View {
           if visible.isEmpty {
             Text(candidates.isEmpty ? "Nothing merged in this time." : "No PR matches.")
               .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
-              .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           } else {
             ScrollView {
               VStack(spacing: 2) {
@@ -186,15 +185,15 @@ private struct SharePicker: View {
               }
             }
             .scrollIndicators(.never)
-            .frame(height: listHeight)
+            .frame(maxHeight: .infinity)
           }
         } else if let error = session.error {
           Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ProgressView().controlSize(.small)
-            .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
       HStack(spacing: 8) {
@@ -216,6 +215,9 @@ private struct SharePicker: View {
       }
       .font(.system(size: 12))
     }
+    // The list takes what the search and the totals leave, the same whatever it holds or
+    // while it loads, so the island doesn't shrink and grow as rows arrive.
+    .frame(height: ShareView.stepHeight(heightLimit), alignment: .top)
   }
 
   private func binding(_ path: WritableKeyPath<ShareSession, String>) -> Binding<String> {
@@ -278,12 +280,8 @@ private struct ShareCardPage: View {
   @State private var flashing = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// The room the preview may take: the island's limit less the row of title and buttons.
-  private var previewLimit: CGFloat {
-    max(
-      160,
-      heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 10)
-  }
+  /// The room the preview may take: the step's height less the row of title and buttons.
+  private var previewLimit: CGFloat { ShareView.stepHeight(heightLimit) - 28 - 10 }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -316,7 +314,7 @@ private struct ShareCardPage: View {
             .allowsHitTesting(false)
         }
         .scaleEffect(flashing && !reduceMotion ? 0.975 : 1)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       // The title beside the buttons, where the eye goes after the card, not above it.
       HStack(spacing: 8) {
         if session.several {
@@ -340,6 +338,8 @@ private struct ShareCardPage: View {
       .animation(Motion.snappy, value: done)
       .disabled(store.shareCardView() == nil)
     }
+    // As tall as the picker, so going between them doesn't resize the island.
+    .frame(height: ShareView.stepHeight(heightLimit), alignment: .top)
   }
 
   /// The card flashes and the button says what happened, then both settle back.
