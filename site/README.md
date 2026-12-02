@@ -30,7 +30,10 @@ GITISLE_PREVIEW_LABEL="Updated just now" dist/GitIsle.app/Contents/MacOS/GitIsle
   --snapshot "$PWD/.artifacts/list.png" -AppleLocale en_US -AppleLanguages "(en)"
 ```
 
-Use `--collapsed` or `--board` for the other states. The banner
+Use `--collapsed` or `--board` for the other states. The PR page states come from
+`--details demo6` (page), `--details demo1 --dropdown pr-state-demo1` (merge),
+`--details demo2 --log unit` (checks) and `--share demo6 several card` with
+`GITISLE_CARD_TITLE="Island polish"` (share). The banner
 step plays five announcements; capture each with `--event opened`, `ready`,
 `merged`, `failed`, and `review`, saved as `banner-<kind>.png`. Then crop each capture to the island body: 52 px from each side and 32 px from
 the bottom (the capture's margin plus the notch corners), and update

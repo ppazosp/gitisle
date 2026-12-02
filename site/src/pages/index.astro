@@ -1,80 +1,21 @@
 ---
 import GitHubMark from '../components/GitHubMark.astro';
 import MicroButton from '../components/MicroButton.astro';
-import Screen from '../components/Screen.astro';
+import Notch from '../components/Notch.astro';
 import Base from '../layouts/Base.astro';
 import { BREW, CHANNELS, DMG, INSTALL_SCRIPT, REPO } from '../lib/links';
-import details from '../assets/new/details.png';
-import diff from '../assets/new/diff.png';
-import mergeFailed from '../assets/new/merge-failed.png';
-import previewReady from '../assets/new/preview-ready.png';
-import checks from '../assets/features/checks.png';
-import comments from '../assets/features/comments.png';
-import merge from '../assets/features/merge.png';
-import shareGroup from '../assets/features/share-group.jpg';
-import shareOne from '../assets/features/share-one.jpg';
-import board from '../assets/island/board.png';
-import live from '../assets/island/live.png';
-
-// One caption per island state, in the order the story plays.
+// One caption per part of the story, in the order the notch plays it.
 const steps = [
   { state: 'idle', title: 'Invisible at rest.', body: "Nothing happening? It's just your notch." },
   { state: 'banner', title: 'Only what matters.', body: 'A new draft, ready for review, failed checks, ready to merge: each step slides out of the notch, then gets out of the way.' },
   { state: 'live', title: 'Live while you ship.', body: "Once it starts merging, the notch shows its number, the merge queue's checks and a timer until it lands." },
   { state: 'list', title: 'Every PR, one hover away.', body: 'Grouped by repository, with checks, previews, stacks and what needs you. Click one to open it.' },
   { state: 'board', title: 'Or as a board.', body: 'Draft, open, merging, merged. Stacks fold into a pile. Filter by state, repository or time.' },
-];
-
-// Everything GitIsle does beyond the story above, each with a real capture of the app.
-const features = [
-  {
-    title: 'Every PR has a page.',
-    body: "Click a PR and the island opens it: the files it touches as a tree, every check with its status, who's reviewing and a link to its preview.",
-    images: [{ image: details, alt: 'A PR page: its files as a tree beside its checks, two of them failed' }],
-  },
-  {
-    title: 'Read the diff without leaving.',
-    body: 'Open a file to see what changed, in one column or side by side, with the words that changed marked.',
-    images: [{ image: diff, alt: 'A diff side by side: the old file on the left, the new on the right' }],
-  },
-  {
-    title: 'Merge from the island.',
-    body: "Click a PR's state to mark it ready, put it in the merge queue or merge it. Merging asks you to press and hold, so it never happens by accident.",
-    images: [{ image: merge, alt: "A PR's state menu open: Squash and merge, hold to confirm, and Convert to draft" }],
-  },
-  {
-    title: 'See why a check failed.',
-    body: 'A failed check opens to the end of its log, right where the error is. Re-run the failed ones with a click.',
-    images: [{ image: checks, alt: 'A failed unit check open to the end of its log, with the failing test in red' }],
-  },
-  {
-    title: 'The conversation, in the island.',
-    body: "Read a PR's comments and reviews as a thread, with their reactions, and reply without opening GitHub.",
-    images: [{ image: comments, alt: 'A PR conversation: comments with reactions, an approval and a box to add a comment' }],
-  },
-  {
-    title: 'Stacks fold into a pile.',
-    body: 'PRs built on each other gather into one card, in the colour of the worst one. Click to fan them out.',
-    images: [{ image: board, alt: 'The board, with a stack of two PRs folded into one card in the Open column' }],
-  },
-  {
-    title: 'Previews and the merge queue, live.',
-    body: "Know the moment a preview deploy is ready, and open it in a click. While a PR is in the merge queue, the notch shows the queue's checks, and tells you if the merge fails.",
-    images: [
-      { image: live, alt: "The live bar: a PR merging, with the merge queue's checks and a timer" },
-      { image: previewReady, alt: 'A banner: Preview ready, orbit-web and orbit-docs' },
-      { image: mergeFailed, alt: 'A banner: Merge failed' },
-    ],
-  },
-  {
-    title: 'Share what you shipped.',
-    body: 'Turn a PR into a card to post anywhere. Or pick a group of merged PRs, give it a title, and share what they add up to.',
-    images: [
-      { image: shareOne, alt: 'A share card for one PR: Ship the notch island, merged, with lines added and removed' },
-      { image: shareGroup, alt: 'A share card for a group: Island polish, four PRs merged, with lines added, removed and files touched' },
-    ],
-    cards: true,
-  },
+  { state: 'page', title: 'Every PR has a page.', body: "Its files as a tree, every check, who's reviewing, and the conversation, with a box to reply." },
+  { state: 'merge', title: 'Merge from the island.', body: 'Mark it ready, queue it or merge it. Merging asks you to press and hold, so it never happens by accident.' },
+  { state: 'checks', title: 'See why a check failed.', body: 'A failed check opens to the end of its log, where the error is. Re-run the failed ones with a click.' },
+  { state: 'diff', title: 'Read the diff without leaving.', body: 'Open a file to see what changed, in one column or side by side, with the words that changed marked.' },
+  { state: 'share', title: 'Share what you shipped.', body: 'A PR, or a group of merged PRs under your own title, as a card to post anywhere.' },
 ];
 
 const promises = [
@@ -89,10 +30,13 @@ const promises = [
   title="GitIsle · Your pull requests, in the notch"
   description="GitIsle is a free, open-source macOS app that turns your MacBook's notch into a live view of your GitHub pull requests: merges, checks, reviews and what needs you."
 >
-  <main id="top">
-    <section class="hero" aria-labelledby="hero-title" id="features">
-      <canvas class="shore" data-shore aria-hidden="true"></canvas>
+  <!-- The island, behind the whole page: sand, foam and sea around a black notch, with the
+       water always moving. The tide rises over it at the end. -->
+  <canvas class="shore" data-shore aria-hidden="true"></canvas>
+  <Notch />
 
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Your pull requests,<br />in the notch.</h1>
         <p class="hero-sub" data-intro>
@@ -107,45 +51,22 @@ const promises = [
           <a class="hero-link" href="#install">More ways to install →</a>
         </div>
       </div>
-
-      <div class="stage" data-stage>
-        <Screen />
-        <div class="captions" data-captions>
-          {
-            steps.map((s, i) => (
-              <div class="caption" data-step={s.state}>
-                <span class="caption-index">
-                  {String(i + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
-                </span>
-                <h2>{s.title}</h2>
-                <p>{s.body}</p>
-              </div>
-            ))
-          }
-        </div>
-      </div>
     </section>
 
-    <section id="everything" class="section new" aria-labelledby="new-title">
-      <div class="container">
-        <h2 id="new-title" class="section-title reveal">Everything about a PR,<br />right in the notch.</h2>
-        <div class="news">
-          {
-            features.map((n, i) => (
-              <article class:list={['news-item', { flip: i % 2 === 1 }]}>
-                <div class="news-copy reveal">
-                  <h3>{n.title}</h3>
-                  <p>{n.body}</p>
-                </div>
-                <div class:list={['news-shots reveal', { stacked: n.images.length > 1, cards: n.cards }]}>
-                  {n.images.map((shot) => (
-                    <img src={shot.image.src} alt={shot.alt} width={shot.image.width / 2} height={shot.image.height / 2} loading="lazy" decoding="async" />
-                  ))}
-                </div>
-              </article>
-            ))
-          }
-        </div>
+    <!-- The story: the notch at the top of the window opens into the island as this scrolls. -->
+    <section class="story" id="features" aria-label="What GitIsle shows in the notch" data-story>
+      <div class="captions" data-captions>
+        {
+          steps.map((s, i) => (
+            <div class="caption" data-step={s.state}>
+              <span class="caption-index">
+                {String(i + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
+              </span>
+              <h2>{s.title}</h2>
+              <p>{s.body}</p>
+            </div>
+          ))
+        }
       </div>
     </section>
 
@@ -244,7 +165,7 @@ const promises = [
         <p class="join-sub reveal">Free and open source, under the MIT license.</p>
         <div class="join-actions reveal">
           <MicroButton variant="download" href={DMG} />
-          <MicroButton variant="star" href={REPO} tone="light" />
+          <MicroButton variant="star" href={REPO} />
         </div>
       </div>
     </section>
@@ -256,41 +177,33 @@ const promises = [
 </Base>
 
 <style>
-  /* ---------- Hero and the island story ---------- */
-  .hero {
-    /* The island's shore below the notch, set by scripts/landing.ts to fit the window. */
-    --shore: 120px;
-    --peek: 240px;
-    position: relative;
-    height: 100svh;
-    min-height: 640px;
-    overflow: hidden;
-    background: #000;
-  }
-  /* The island: sand, foam and sea around the notch, over the screen rising inside it, so the
-     screen comes up from under the shore. Clear inside the notch. */
+  /* ---------- The island, the hero and the story ---------- */
   .shore {
-    position: absolute;
-    z-index: 3;
+    position: fixed;
+    z-index: 0;
     inset: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
   }
-  .hero.is-static .shore {
-    display: none;
+  /* Everything scrolls over the sea and the notch. */
+  main {
+    position: relative;
+    z-index: 3;
   }
 
+  .hero {
+    height: 100svh;
+    min-height: 600px;
+  }
   .hero-copy {
-    position: relative;
-    z-index: 1;
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 22px;
-    padding: 84px var(--pad) calc(var(--peek) + 40px);
+    padding: 84px calc(var(--pad) + var(--side, 24px)) calc(var(--shore, 120px) + 24px);
     text-align: center;
   }
   h1 {
@@ -331,29 +244,25 @@ const promises = [
     color: #fff;
   }
 
-  .stage {
-    position: absolute;
-    z-index: 2;
-    left: 0;
-    right: 0;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 28px;
-    pointer-events: none;
-    transform: translateY(calc(100svh - var(--peek)));
+  /* As long as the story takes to scroll; scripts/landing.ts sets it. */
+  .story {
+    height: var(--story-h, 900vh);
   }
-
+  /* On the sea under the island, in the middle of the window. */
   .captions {
-    position: relative;
-    width: min(620px, calc(100vw - 2 * var(--pad)));
+    position: fixed;
+    z-index: 55;
+    left: 50%;
+    bottom: 40px;
+    width: min(620px, calc(100vw - 2 * var(--pad) - 2 * var(--side, 24px)));
     height: 120px;
+    transform: translateX(-50%);
     text-align: center;
+    pointer-events: none;
   }
   .caption {
     position: absolute;
-    inset: 0;
+    inset: auto 0 0;
     opacity: 0;
     visibility: hidden;
   }
@@ -377,21 +286,20 @@ const promises = [
     color: var(--muted);
   }
 
-  /* Without motion the story is laid out statically: the expanded island, then every caption. */
-  .hero.is-static {
+  /* Without motion the story is a list: each caption in the flow of the page. */
+  .story.is-static {
     height: auto;
-    overflow: visible;
+    padding: 40px var(--pad) 96px;
   }
-  .hero.is-static .stage {
-    position: relative;
-    padding: 0 var(--pad) 96px;
-  }
-  .hero.is-static .captions {
+  .story.is-static .captions {
+    position: static;
+    transform: none;
     height: auto;
+    margin: 0 auto;
     display: grid;
-    gap: 28px;
+    gap: 36px;
   }
-  .hero.is-static .caption {
+  .story.is-static .caption {
     position: static;
   }
 
@@ -421,78 +329,6 @@ const promises = [
   code {
     font-family: var(--mono);
     font-size: 0.9em;
-  }
-
-  /* ---------- Features ---------- */
-  .new {
-    border-top: 1px solid var(--line);
-  }
-  .news {
-    display: grid;
-    gap: 96px;
-    margin-top: 72px;
-  }
-  .news-item {
-    display: grid;
-    gap: 28px;
-    align-items: center;
-  }
-  @media (min-width: 960px) {
-    .news-item {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-      gap: 64px;
-    }
-    .news-item.flip {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-    }
-    .news-item.flip .news-copy {
-      order: 2;
-    }
-  }
-  .news-copy h3 {
-    margin: 0 0 12px;
-    font-size: clamp(26px, 3.2vw, 36px);
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    line-height: 1.05;
-  }
-  .news-copy p {
-    margin: 0;
-    max-width: 440px;
-    font-size: 17px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  .news-shots {
-    display: flex;
-    justify-content: center;
-  }
-  .news-shots img {
-    max-width: 100%;
-    height: auto;
-    border-radius: 22px;
-    box-shadow:
-      0 0 0 1px var(--line),
-      0 30px 80px rgba(0, 0, 0, 0.6);
-  }
-  /* Small captures, like banners and the live bar, sit one under another at their own size. */
-  .news-shots.stacked {
-    flex-direction: column;
-    align-items: center;
-    gap: 18px;
-  }
-  .news-shots.stacked img {
-    width: min(100%, 460px);
-    border-radius: 22px;
-  }
-  /* Share cards overlap a little, the group card in front, as a pile of posts. */
-  .news-shots.cards img {
-    width: min(100%, 560px);
-    border-radius: 14px;
-  }
-  .news-shots.cards img + img {
-    margin-top: -120px;
-    margin-left: 80px;
   }
 
   /* ---------- Principles ---------- */
@@ -699,9 +535,9 @@ const promises = [
   }
 
   /* ---------- Final call to action ---------- */
+  /* On the sea, once the tide has risen over the island. */
   .join {
-    background: #fff;
-    color: #000;
+    color: #fff;
   }
   .join-inner {
     display: flex;
@@ -726,7 +562,7 @@ const promises = [
   .join-sub {
     margin: 0;
     font-size: 17px;
-    color: rgba(0, 0, 0, 0.6);
+    color: rgba(255, 255, 255, 0.8);
   }
   .join-actions {
     display: flex;

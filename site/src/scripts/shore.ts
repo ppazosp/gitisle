@@ -1,7 +1,8 @@
 /**
- * The hero's island: GitIsle's notch as a black island, ringed by sand, foam and sea, as the
- * app's icon and share cards draw it. The water drifts and the foam washes in and out on the
- * sand. Drawn on a canvas that's clear inside the notch, so the hero's content shows there.
+ * The page's sea and the island's shore: sand, foam and shallows around the notch, as the
+ * app's icon and share cards draw them. The notch itself is a page element (the black of the
+ * hero, then the island); this canvas draws the water around wherever it is and whatever
+ * size it has. The water drifts and the foam washes in and out on the sand.
  */
 
 type Band = { reach: number; color: string; seed: number; drift: number; swash: number; lag: number };
@@ -20,17 +21,23 @@ const BANDS: Band[] = [
   { reach: 39, color: '#f5e5bd', seed: 8.5, drift: 0, swash: 0, lag: 0 },
   { reach: 22, color: '#ebd49e', seed: 10.2, drift: 0, swash: 0, lag: 0 },
 ];
-const SEA = '#1f5c9e';
-/** The card's sea below the notch: the scale the bands are tuned for. */
-const CARD_SHORE = 142;
-/** The notch's corner radius at the card's scale. */
-const CARD_RADIUS = 58;
+export const SEA = '#1f5c9e';
 
-export type ShoreLayout = { side: number; bottom: number };
+/**
+ * Where the notch is now, in window points: its box, the radius of its lower corners, and
+ * `ring`, how wide its shore is against the share card's (1 as wide; 0 none, under the tide).
+ */
+export type NotchShape = { rect: DOMRect; radius: number; ring: number };
 
-export function startShore(canvas: HTMLCanvasElement, layout: () => ShoreLayout, animate: boolean) {
+export type Shore = { redraw: () => void; stop: () => void };
+
+export function startShore(
+  canvas: HTMLCanvasElement,
+  shape: () => NotchShape | null,
+  animate: boolean,
+): Shore {
   const context = canvas.getContext('2d');
-  if (!context) return () => {};
+  if (!context) return { redraw: () => {}, stop: () => {} };
   let width = 0;
   let height = 0;
   let frame = 0;
@@ -47,15 +54,15 @@ export function startShore(canvas: HTMLCanvasElement, layout: () => ShoreLayout,
   };
 
   /** The notch grown by `reach`, its sides and bottom rippled along one continuous edge. */
-  const band = (reach: number, ripple: (d: number) => number, scale: number, notch: DOMRect) => {
-    const radius = CARD_RADIUS * scale + reach;
+  const band = (reach: number, corner: number, ripple: (d: number) => number, notch: DOMRect) => {
     const left = notch.left - reach;
     const right = notch.right + reach;
     const bottom = notch.bottom + reach;
     const top = -40;
+    const radius = Math.max(0, Math.min(corner + reach, (right - left) / 2, bottom - top - 1));
     const side = bottom - radius - top;
     const arc = (Math.PI / 2) * radius;
-    const straight = right - left - 2 * radius;
+    const straight = Math.max(0, right - left - 2 * radius);
     const length = side + arc + straight + arc + side;
     const step = 4;
     context.beginPath();
@@ -95,45 +102,33 @@ export function startShore(canvas: HTMLCanvasElement, layout: () => ShoreLayout,
 
   const draw = (time: number) => {
     if (!width || !height) return;
-    const { side, bottom } = layout();
-    const scale = bottom / CARD_SHORE;
-    const notch = new DOMRect(side, 0, width - side * 2, height - bottom);
     context.clearRect(0, 0, width, height);
     context.fillStyle = SEA;
     context.fillRect(0, 0, width, height);
+    const notch = shape();
+    if (!notch || notch.ring <= 0.01) return;
+    const { rect, radius, ring } = notch;
     for (const b of BANDS) {
       // Swash: the band runs up the beach and back, a little after the one outside it.
-      const wash = b.swash * scale * Math.sin(time * 0.9 - b.lag);
-      const reach = b.reach * scale + wash;
-      const amplitude = (3 + b.reach * 0.04) * scale;
-      const along = (d: number) => d / scale;
+      const wash = b.swash * ring * Math.sin(time * 0.9 - b.lag);
+      const reach = b.reach * ring + wash;
+      const amplitude = (3 + b.reach * 0.04) * ring;
+      // Waves keep their length on a small island too, so its shore doesn't crinkle.
+      const along = (d: number) => d / Math.max(ring, 0.5);
       const shift = time * b.drift;
       band(
         reach,
+        radius,
         (d) =>
           amplitude *
           (Math.sin(along(d) / 56 + b.seed + shift) +
             0.45 * Math.sin(along(d) / 23 + b.seed * 2.3 - shift * 1.3) +
             0.15 * Math.sin(along(d) / 11 + b.seed * 3.7 + shift * 0.6)),
-        scale,
-        notch,
+        rect,
       );
       context.fillStyle = b.color;
       context.fill();
     }
-    // The notch itself is clear, so the hero's own black and content show through.
-    const radius = CARD_RADIUS * scale;
-    context.globalCompositeOperation = 'destination-out';
-    context.beginPath();
-    context.moveTo(notch.left, -1);
-    context.lineTo(notch.right, -1);
-    context.lineTo(notch.right, notch.bottom - radius);
-    context.arcTo(notch.right, notch.bottom, notch.right - radius, notch.bottom, radius);
-    context.lineTo(notch.left + radius, notch.bottom);
-    context.arcTo(notch.left, notch.bottom, notch.left, notch.bottom - radius, radius);
-    context.closePath();
-    context.fill();
-    context.globalCompositeOperation = 'source-over';
   };
 
   const loop = (now: number) => {
@@ -148,7 +143,7 @@ export function startShore(canvas: HTMLCanvasElement, layout: () => ShoreLayout,
     frame = 0;
   };
 
-  // Only while it's on screen and the tab is in front: no work for a hero scrolled away.
+  // Only while the tab is in front: no work for a page nobody's looking at.
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     if (visible) play();
@@ -162,10 +157,16 @@ export function startShore(canvas: HTMLCanvasElement, layout: () => ShoreLayout,
   resize();
   play();
 
-  return () => {
-    stop();
-    observer.disconnect();
-    sizeObserver.disconnect();
-    document.removeEventListener('visibilitychange', onVisibility);
+  return {
+    // Still water redraws when the notch moves; moving water picks it up on its next frame.
+    redraw: () => {
+      if (!frame) draw(performance.now() / 1000);
+    },
+    stop: () => {
+      stop();
+      observer.disconnect();
+      sizeObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    },
   };
 }

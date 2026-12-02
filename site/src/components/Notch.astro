@@ -1,0 +1,113 @@
+---
+// The page's own notch, fixed at the top of the window. As the story scrolls, it opens into
+// GitIsle's island and morphs between real captures of the app (src/assets/island), driven
+// by scripts/landing.ts. Sizes are in points; --s scales the island to fit the window.
+import diff from '../assets/new/diff.png';
+import board from '../assets/island/board.png';
+import checks from '../assets/island/checks.png';
+import list from '../assets/island/list.png';
+import live from '../assets/island/live.png';
+import merge from '../assets/island/merge.png';
+import page from '../assets/island/page.png';
+import share from '../assets/island/share.png';
+import sizes from '../assets/island/sizes.json';
+import storyDraft from '../assets/island/story-draft.png';
+import storyFailed from '../assets/island/story-failed.png';
+import storyMerged from '../assets/island/story-merged.png';
+import storyQueued from '../assets/island/story-queued.png';
+import storyReady from '../assets/island/story-ready.png';
+import storyReview from '../assets/island/story-readyForReview.png';
+
+const all = { ...sizes, diff: { w: 820, h: 560 } } as Record<string, { w: number; h: number }>;
+
+// One PR's life, then the expanded views, then a PR's own page and what it does.
+const states = [
+  { id: 'story-draft', size: 'banner', image: storyDraft, alt: 'A banner sliding out of the notch: New draft PR, Cache workspace metadata' },
+  { id: 'story-readyForReview', size: 'banner', image: storyReview, alt: 'A banner: Ready for review, Cache workspace metadata' },
+  { id: 'story-failed', size: 'banner', image: storyFailed, alt: 'A banner: Checks failed, Cache workspace metadata' },
+  { id: 'story-ready', size: 'banner', image: storyReady, alt: 'A banner: Ready to merge, Cache workspace metadata' },
+  { id: 'story-queued', size: 'banner', image: storyQueued, alt: 'A banner: Merging, Cache workspace metadata, under the live bar with a timer' },
+  { id: 'live', size: 'live', image: live, alt: 'The island showing pull request 433 merging, with a timer' },
+  { id: 'story-merged', size: 'banner', image: storyMerged, alt: 'A banner: Merged, Cache workspace metadata' },
+  { id: 'list', size: 'list', image: list, alt: 'The expanded island listing pull requests by repository' },
+  { id: 'board', size: 'board', image: board, alt: 'The island as a board with draft, open, merging, and merged columns' },
+  { id: 'page', size: 'page', image: page, alt: "A PR's page: its files as a tree, its checks and its conversation" },
+  { id: 'merge', size: 'merge', image: merge, alt: "A PR's state menu open: Squash and merge, hold to confirm, and Convert to draft" },
+  { id: 'checks', size: 'checks', image: checks, alt: 'A failed unit check open to the end of its log, with the failing test in red' },
+  { id: 'diff', size: 'diff', image: diff, alt: 'A diff side by side: the old file on the left, the new on the right' },
+  { id: 'share', size: 'share', image: share, alt: 'Sharing five merged PRs as a card titled Island polish, with Save and Copy' },
+] as const;
+---
+
+<div class="island" data-island data-sizes={JSON.stringify(all)}>
+  <span class="ear ear--l" aria-hidden="true"></span>
+  <span class="ear ear--r" aria-hidden="true"></span>
+  <div class="island-body">
+    {
+      states.map((s) => (
+        <img
+          data-state={s.id}
+          src={s.image.src}
+          alt={s.alt}
+          width={all[s.size].w}
+          height={all[s.size].h}
+          decoding="async"
+          draggable="false"
+        />
+      ))
+    }
+  </div>
+</div>
+
+<style>
+  /* Hangs from the top of the window, centred, over the sea and under the page's content.
+     GSAP animates its width, height, radius and scale: the hero's black, the notch, the
+     island. */
+  .island {
+    --r: 10px;
+    --ear: 0;
+    --s: 1;
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    left: 50%;
+    width: 185px;
+    height: 32px;
+    transform: translateX(-50%) scale(var(--s));
+    transform-origin: 50% 0;
+    pointer-events: none;
+  }
+  .island-body {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+    border-radius: 0 0 var(--r) var(--r);
+  }
+  .island-body img {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    max-width: none;
+    transform: translateX(-50%);
+    opacity: 0;
+    user-select: none;
+  }
+
+  /* Concave corners where the island meets the top edge, like the app's notch shape. */
+  .ear {
+    position: absolute;
+    top: 0;
+    width: 10px;
+    height: 10px;
+    opacity: var(--ear);
+  }
+  .ear--l {
+    left: -10px;
+    background: radial-gradient(circle at 0 100%, transparent 9.5px, #000 10px);
+  }
+  .ear--r {
+    right: -10px;
+    background: radial-gradient(circle at 100% 100%, transparent 9.5px, #000 10px);
+  }
+</style>
