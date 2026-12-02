@@ -27,6 +27,7 @@ final class IslandStore {
         repositoryPickerOpen = false
         dropdown = nil
         detailsID = nil
+        sharing = nil
       }
     }
   }
@@ -116,6 +117,10 @@ final class IslandStore {
   var tourClearAll = false
   /// Example data only: a PR whose row and card show as hovered, for captures.
   @ObservationIgnored var previewHover: String?
+  /// Making a share card, in place of the page it was opened from; nil otherwise.
+  var sharing: ShareSession? {
+    didSet { if sharing?.anchor.id != oldValue?.anchor.id { dropdown = nil } }
+  }
   /// The PR whose page replaces Activity, by ID.
   private(set) var detailsID: String? {
     didSet {
@@ -428,19 +433,198 @@ final class IslandStore {
     } catch { return nil }
   }
 
-  func copyShareCard(for pr: PullRequest) async {
-    guard let png = await shareCard(for: pr) else { return }
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setData(png, forType: .png)
-    flash("Share card copied")
+  /// Opens the share page for a PR: its own card, or a picker of the repository's merged PRs
+  /// to make one card of several, with this one picked.
+  func startSharing(_ pr: PullRequest, several: Bool) {
+    repositoryPickerOpen = false
+    withAnimation(Motion.snappy) {
+      sharing = ShareSession(anchor: pr, several: several)
+    }
+    Task { await loadShareImages(for: pr) }
+    if several { Task { await loadShareCandidates() } } else { Task { await loadShareDetails() } }
   }
 
-  func saveShareCard(for pr: PullRequest) async {
-    guard let png = await shareCard(for: pr) else { return }
+  /// Back one step: from the card to the picker, or out of sharing.
+  func shareBack() {
+    withAnimation(Motion.snappy) {
+      if sharing?.step == .card, sharing?.several == true {
+        sharing?.step = .pick
+      } else {
+        sharing = nil
+      }
+    }
+  }
+
+  /// Merged PRs read for the share picker, by repository and author, with the day each read
+  /// reaches back to and when it was made. A merged PR doesn't change, so a recent read
+  /// covers any shorter window; an older one may miss PRs merged since.
+  @ObservationIgnored private var mergedReads:
+    [String: (since: Date, readAt: Date, pulls: [PullRequest])] = [:]
+  /// The paths merged PRs changed, by ID, read for share cards.
+  @ObservationIgnored private var mergedFiles: [String: [String]] = [:]
+
+  /// The author's PRs merged into the repository in the session's window. They come from what
+  /// the app already has when that reaches back far enough, then from earlier reads, and only
+  /// then from GitHub.
+  func loadShareCandidates() async {
+    guard let session = sharing else { return }
+    let anchor = session.anchor
+    let days = session.days
+    let since = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+    let repository = anchor.repository
+    let author = anchor.author ?? github?.login ?? ""
+    let key = "\(repository)|\(author)"
+    func merged(_ pulls: [PullRequest]) -> [PullRequest] {
+      pulls.filter {
+        $0.repository == repository && $0.author == author
+          && ($0.mergedAt.map { $0 >= since } ?? false)
+      }
+    }
+    var pulls: [PullRequest]?
+    if isDemo {
+      let demo = demoMergedPullRequests(in: repository, since: since)
+      mergedFiles.merge(demo.files) { _, new in new }
+      pulls = demo.pullRequests
+    } else if let read = mergedReads[key], read.since <= since,
+      read.readAt > Date().addingTimeInterval(-600)
+    {
+      pulls = merged(read.pulls)
+    } else if let github, github.login == author, coversMerges(since: since, in: github) {
+      pulls = merged(github.pullRequests)
+    }
+    if pulls == nil {
+      sharing?.candidates = nil
+      sharing?.error = nil
+      do {
+        let read = try await githubService.mergedPullRequests(
+          in: repository, author: author, since: since)
+        mergedReads[key] = (since, Date(), read)
+        pulls = read
+      } catch {
+        guard sharing?.anchor.id == anchor.id else { return }
+        sharing?.error = error.localizedDescription
+        return
+      }
+    }
+    guard sharing?.anchor.id == anchor.id, sharing?.days == days, var pulls else { return }
+    // The PR sharing started from stays on the list, even when it merged before the window.
+    if anchor.mergedAt != nil, !pulls.contains(where: { $0.id == anchor.id }) {
+      pulls.append(anchor)
+    }
+    pulls.sort { ($0.mergedAt ?? $0.updatedAt) > ($1.mergedAt ?? $1.updatedAt) }
+    withAnimation(Motion.snappy) { sharing?.candidates = pulls }
+  }
+
+  /// Whether the merged PRs the app has loaded include every one merged since a day: the
+  /// history is read newest first, so it does once its oldest reaches back that far.
+  private func coversMerges(since: Date, in snapshot: GitHubSnapshot) -> Bool {
+    if snapshot.mergedHistory != nil, snapshot.mergedHistory?.nextCursor == nil { return true }
+    let oldest = snapshot.pullRequests.filter { $0.mergedAt != nil }.map(\.updatedAt).min()
+    return oldest.map { $0 <= since } ?? false
+  }
+
+  /// From the picker to the card, reading the changed files of picked PRs that haven't been,
+  /// so the card counts each file once.
+  func shareNext() {
+    withAnimation(Motion.snappy) { sharing?.step = .card }
+    guard let session = sharing else { return }
+    for pr in session.pickedPullRequests where mergedFiles[pr.id] == nil {
+      if let files = pullRequestDetails[pr.id]?.files, files.count == pr.changedFiles {
+        mergedFiles[pr.id] = files.map(\.path)
+      }
+    }
+    sharing?.files = mergedFiles
+    let missing = session.pickedPullRequests.map(\.id).filter { mergedFiles[$0] == nil }
+    guard !missing.isEmpty, !isDemo else { return }
+    let anchor = session.anchor.id
+    Task {
+      guard let read = try? await githubService.filePaths(of: missing) else { return }
+      mergedFiles.merge(read) { _, new in new }
+      guard sharing?.anchor.id == anchor else { return }
+      sharing?.files = mergedFiles
+    }
+  }
+
+  /// The single PR's page, for its card's line counts and author.
+  private func loadShareDetails() async {
+    guard let pr = sharing?.anchor else { return }
+    var details = pullRequestDetails[pr.id]
+    if details == nil {
+      details = isDemo ? demoDetails(pr.id) : try? await githubService.details(of: pr)
+      if let details { pullRequestDetails[pr.id] = details }
+    }
+    guard sharing?.anchor.id == pr.id else { return }
+    if details == nil { sharing?.error = "Couldn't read the pull request." }
+  }
+
+  /// The pictures a card draws, read before it renders since a renderer can't wait for them.
+  private func loadShareImages(for pr: PullRequest) async {
+    async let repo = Self.image(pr.ownerAvatar)
+    async let author = Self.image(pr.authorAvatar)
+    let (repoImage, authorImage) = await (repo, author)
+    guard sharing?.anchor.id == pr.id else { return }
+    sharing?.repoImage = repoImage
+    sharing?.authorImage = authorImage
+  }
+
+  /// The card the share page shows, as a view: the PR's own, or the picked PRs' together.
+  func shareCardView() -> AnyView? {
+    guard let session = sharing else { return nil }
+    if !session.several {
+      guard let details = pullRequestDetails[session.anchor.id] else { return nil }
+      return AnyView(
+        ShareCard(
+          pr: session.anchor, details: details, repoImage: session.repoImage,
+          authorImage: session.authorImage))
+    }
+    let picked = session.pickedPullRequests
+    guard !picked.isEmpty else { return nil }
+    let authors = Set(picked.compactMap(\.author))
+    let author = session.anchor.author ?? picked.first?.author ?? ""
+    return AnyView(
+      StackShareCard(
+        pullRequests: picked, headline: session.title,
+        repoImage: session.repoImage,
+        author: authors.count > 1 ? "\(author) and \(authors.count - 1) more" : author,
+        authorImage: session.authorImage, filesTouched: session.filesTouched))
+  }
+
+  /// The card as a PNG, at twice its size.
+  func shareCardPNG() -> Data? {
+    guard let view = shareCardView() else { return nil }
+    let renderer = ImageRenderer(content: view.frame(width: 1200, height: 630))
+    renderer.scale = 2
+    guard let image = renderer.cgImage else { return nil }
+    return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+  }
+
+  /// Puts the card and the PRs' links on the clipboard, so a chat app pastes the picture and a
+  /// text field pastes the links.
+  func copyShare(linksOnly: Bool = false) {
+    guard let session = sharing else { return }
+    let item = NSPasteboardItem()
+    if !linksOnly {
+      guard let png = shareCardPNG() else {
+        flash("Couldn't make the share card")
+        return
+      }
+      item.setData(png, forType: .png)
+    }
+    item.setString(session.linksText, forType: .string)
+    item.setString(session.linksHTML, forType: .html)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.writeObjects([item])
+    flash(linksOnly ? "Links copied" : "Share card copied")
+  }
+
+  func saveShare() {
+    guard let session = sharing, let png = shareCardPNG() else {
+      flash("Couldn't make the share card")
+      return
+    }
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.png]
-    let name = pr.repository.split(separator: "/").last.map(String.init) ?? "pr"
-    panel.nameFieldStringValue = "\(name)-\(pr.number).png"
+    panel.nameFieldStringValue = session.fileName
     NSApp.activate()
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
@@ -1718,6 +1902,45 @@ final class IslandStore {
     if settings.notificationSound { content.sound = .default }
     UNUserNotificationCenter.current().add(
       UNNotificationRequest(identifier: event.id, content: content, trigger: nil))
+  }
+
+  /// Example data only: a repository's merged PRs for the share picker, the example ones
+  /// first, then a run of older ones.
+  private func demoMergedPullRequests(in repository: String, since: Date)
+    -> (pullRequests: [PullRequest], files: [String: [String]])
+  {
+    let titles = [
+      "Fade the banner in on wake", "Keep the board's columns level", "Retry a lost refresh",
+      "Read the merge queue's checks", "Trim the settings window", "Count checks by state",
+      "Draw stacks as one card", "Pace refreshes by the budget", "Name the release notes",
+      "Open a file to its diff", "Remember the folded folders", "Share a PR as a card",
+    ]
+    let base = github?.pullRequests.first { $0.repository == repository }
+    var pulls =
+      github?.pullRequests.filter {
+        $0.repository == repository && $0.mergedAt.map { $0 >= since } == true
+      } ?? []
+    for (index, title) in titles.enumerated() {
+      let merged = Date().addingTimeInterval(-Double(index + 1) * 86_400 * 2.3)
+      guard merged >= since, var pr = base else { continue }
+      pr.id = "demo-merged-\(index)"
+      pr.number = 420 - index * 3
+      pr.title = title
+      pr.state = "MERGED"
+      pr.isDraft = false
+      pr.mergedAt = merged
+      pr.updatedAt = merged
+      pr.createdAt = merged.addingTimeInterval(-86_400)
+      pr.additions = [342, 58, 1_204, 17, 96, 410, 233, 12, 75, 640, 88, 501][index]
+      pr.deletions = [61, 12, 380, 4, 40, 98, 51, 3, 22, 117, 9, 76][index]
+      pr.changedFiles = 3 + index % 7
+      pulls.append(pr)
+    }
+    let files = Dictionary(
+      uniqueKeysWithValues: pulls.enumerated().map { index, pr in
+        (pr.id, (0..<(pr.changedFiles ?? 4)).map { "Sources/File\((index + $0) % 14).swift" })
+      })
+    return (pulls.sorted { ($0.mergedAt ?? $0.updatedAt) > ($1.mergedAt ?? $1.updatedAt) }, files)
   }
 
   /// Example data only: a page for each example PR.

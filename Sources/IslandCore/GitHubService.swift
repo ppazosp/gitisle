@@ -260,6 +260,68 @@ public actor GitHubService {
     return (pulls, next)
   }
 
+  /// One author's PRs merged into a repository since a day, newest first. Reads up to
+  /// `limit`, 50 a page.
+  public func mergedPullRequests(
+    in repository: String, author: String, since: Date, limit: Int = 300
+  ) async throws -> [PullRequest] {
+    guard Self.isRepository(repository), !author.isEmpty, !author.contains(" ") else {
+      throw ProcessFailure.failed("That isn't a repository GitHub can search.")
+    }
+    let day = since.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+    let search = "repo:\(repository) author:\(author) is:pr is:merged merged:>=\(day)"
+    let query = """
+      query($search: String!, $after: String) {
+        rateLimit { limit remaining resetAt }
+        search(query: $search, type: ISSUE, first: 50, after: $after) {
+          nodes { ...PRFields }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+      \(Self.fields)
+      """
+    var pulls: [PullRequest] = []
+    var cursor: String?
+    repeat {
+      var variables: [String: Any] = ["search": search]
+      if let cursor { variables["after"] = cursor }
+      let response = try await request(query: query, variables: variables)
+      guard let data = response["data"] as? [String: Any],
+        let page = data["search"] as? [String: Any],
+        let nodes = page["nodes"] as? [[String: Any]],
+        let info = page["pageInfo"] as? [String: Any]
+      else { throw ProcessFailure.failed("GitHub couldn't list the merged pull requests.") }
+      pulls += try nodes.filter { $0["id"] != nil }.map(Self.decode)
+      let next = info["hasNextPage"] as? Bool == true ? info["endCursor"] as? String : nil
+      guard next != cursor else { break }
+      cursor = next
+    } while cursor != nil && pulls.count < limit
+    return pulls.sorted { ($0.mergedAt ?? $0.updatedAt) > ($1.mergedAt ?? $1.updatedAt) }
+  }
+
+  /// The paths each PR changed, by ID: the first 100 of each, 50 PRs a request.
+  public func filePaths(of ids: [String]) async throws -> [String: [String]] {
+    var result: [String: [String]] = [:]
+    for chunk in stride(from: 0, to: ids.count, by: 50) {
+      let batch = Array(ids[chunk..<min(chunk + 50, ids.count)])
+      let response = try await request(
+        query: """
+          query($ids: [ID!]!) { rateLimit { limit remaining resetAt }
+            nodes(ids: $ids) { ... on PullRequest { id files(first: 100) { nodes { path } } } } }
+          """,
+        variables: ["ids": batch], allowMissingNodes: true)
+      guard let nodes = (response["data"] as? [String: Any])?["nodes"] as? [Any] else {
+        throw ProcessFailure.failed("GitHub couldn't read the changed files.")
+      }
+      for case let node as [String: Any] in nodes {
+        guard let id = node["id"] as? String else { continue }
+        let files = (node["files"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
+        result[id] = files.compactMap { $0["path"] as? String }
+      }
+    }
+    return result
+  }
+
   /// Search pages of 50 cost one point each where 100 cost two, and most searches fit in one.
   /// Eight pages keep the cap at 400 PRs a search.
   static let searchPage = 50

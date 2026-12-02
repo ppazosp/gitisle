@@ -203,6 +203,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         exit(0)
       } catch { exit(1) }
     }
+    // `--share <id> [several] [card]` opens an example PR's share page: its card, or the
+    // picker of merged PRs, or their card.
+    if let index = arguments.firstIndex(of: "--share"), arguments.count > index + 1, store.isDemo,
+      let pr = store.github?.pullRequests.first(where: { $0.id == arguments[index + 1] })
+    {
+      store.startSharing(pr, several: arguments.contains("several"))
+      if arguments.contains("card") {
+        Task {
+          try? await Task.sleep(for: .milliseconds(300))
+          store.sharing?.picked.formUnion(
+            store.sharing?.candidates?.prefix(5).map(\.id) ?? [])
+          store.sharing?.title = ProcessInfo.processInfo.environment["GITISLE_CARD_TITLE"] ?? ""
+          store.shareNext()
+        }
+      }
+    }
     // `--details <id>` opens an example PR's page, for example `--details demo2`.
     if let index = arguments.firstIndex(of: "--details"), arguments.count > index + 1, store.isDemo,
       let pr = store.github?.pullRequests.first(where: { $0.id == arguments[index + 1] })

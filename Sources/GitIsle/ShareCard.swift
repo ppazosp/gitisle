@@ -68,13 +68,15 @@ struct ShareCard: View {
   }
 }
 
-/// "Copy card" and "Save card…" for a PR, in a menu or a context menu.
+/// Sharing in a PR's right-click menu: its own card, or one of several merged PRs.
 struct ShareCardActions: View {
   let store: IslandStore
   let pr: PullRequest
 
   var body: some View {
-    Button("Copy share card") { Task { await store.copyShareCard(for: pr) } }
-    Button("Save share card…") { Task { await store.saveShareCard(for: pr) } }
+    Button("Share this PR…") { store.startSharing(pr, several: false) }
+    if pr.mergedAt != nil {
+      Button("Share with other merged PRs…") { store.startSharing(pr, several: true) }
+    }
   }
 }

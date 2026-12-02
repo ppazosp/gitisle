@@ -39,6 +39,39 @@ struct GitHubServiceTests {
     ])
   }
 
+  @Test func mergedPullRequestsInARepositoryReadEveryPageNewestFirst() async throws {
+    func merged(_ id: String, day: Int) -> [String: Any] {
+      var pr = row(id, state: "MERGED")
+      pr["mergedAt"] = "2026-11-\(day)T10:00:00Z"
+      return pr
+    }
+    let fixture = try FixtureTransport([
+      page([merged("older", day: 3)], cursor: "next"), page([merged("newer", day: 20)]),
+    ])
+    let service = GitHubService(transport: { try await fixture.send($0) })
+    let pulls = try await service.mergedPullRequests(
+      in: "example/app", author: "person", since: Date(timeIntervalSince1970: 1_793_000_000))
+    #expect(pulls.map(\.id) == ["newer", "older"])
+    let sent = await fixture.sent
+    #expect(sent.count == 2)
+    #expect(sent[0].contains(#"repo:example\/app author:person is:pr is:merged merged:>="#))
+    #expect(sent[1].contains(#""after":"next""#))
+  }
+
+  @Test func filePathsAreReadByID() async throws {
+    let response = try JSONSerialization.data(withJSONObject: [
+      "data": [
+        "nodes": [
+          ["id": "one", "files": ["nodes": [["path": "a.swift"], ["path": "b.swift"]]]], NSNull(),
+        ]
+      ]
+    ])
+    let fixture = FixtureTransport([response])
+    let service = GitHubService(transport: { try await fixture.send($0) })
+    let files = try await service.filePaths(of: ["one", "gone"])
+    #expect(files == ["one": ["a.swift", "b.swift"]])
+  }
+
   @Test func paginatedGroupsDeduplicateAndKeepReviewRequests() async throws {
     let fixture = try FixtureTransport([
       page([row("first")], cursor: "next"), page([row("second")]),
