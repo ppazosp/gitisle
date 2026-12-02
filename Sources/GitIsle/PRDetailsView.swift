@@ -124,6 +124,110 @@ struct PRDetailsView: View {
   }
 }
 
+/// The PR's number and current state, in the state's colour. When GitHub allows a change, it
+/// opens a menu of the next steps: ready for review, auto-merge, the merge queue, merge, and
+/// back to draft. Merging can't be undone, so its row only merges once held down.
+struct PRStateMenu: View {
+  let store: IslandStore
+  let pr: PullRequest
+  @State private var hovered = false
+
+  var body: some View {
+    let state = store.pullRequestDetails[pr.id]?.actionState
+    let actions = state.map(PRAction.available) ?? []
+    let busy = store.performingAction == pr.id
+    if let state, !actions.isEmpty {
+      DropdownButton(id: "pr-state-\(pr.id)") {
+        [
+          Dropdown.Section(
+            id: "actions", title: nil,
+            items: actions.map { action in
+              Dropdown.Item(
+                id: action.rawValue, title: action.label(state: state),
+                glyph: Self.leadsTo(action).glyph, tint: Self.leadsTo(action).color,
+                detail: action.needsConfirmation ? "Hold" : nil,
+                holdToConfirm: action.needsConfirmation
+              ) {
+                store.perform(action, on: pr)
+              }
+            })
+        ]
+      } label: {
+        WhenOpen { open in
+          badge(
+            glyph: look(state).glyph, text: "#\(pr.number)", color: look(state).color,
+            solid: false,
+            chevron: true, busy: busy, open: open)
+        }
+      }
+      .fixedSize()
+      .disabled(busy)
+      .smoothHover($hovered)
+      .hint("Change state")
+    } else {
+      badge(
+        glyph: look(state).glyph,
+        text: "#\(pr.number)",
+        color: look(state).color, solid: false, chevron: false, busy: false
+      )
+      .hint(state.map(Self.stateName) ?? "")
+    }
+  }
+
+  private func badge(
+    glyph: Glyph, text: String, color: Color, solid: Bool, chevron: Bool, busy: Bool,
+    open: Bool = false
+  ) -> some View {
+    HStack(spacing: 6) {
+      if busy {
+        ProgressView().controlSize(.mini)
+      } else {
+        GlyphView(glyph: glyph, size: 13)
+      }
+      Text(verbatim: text).monospacedDigit().lineLimit(1).fixedSize()
+      if chevron {
+        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).opacity(0.7)
+      }
+    }
+    .font(.system(size: 13, weight: .semibold))
+    .foregroundStyle(solid ? Color.black : color)
+    .padding(.horizontal, 10).frame(height: 28)
+    .background(
+      Capsule().fill(solid ? color : color.opacity((hovered || open) && chevron ? 0.26 : 0.14))
+    )
+    .contentShape(Capsule())
+  }
+
+  /// The badge's icon and colour. They come from the page's own state, read again after each
+  /// change, so the badge turns as soon as GitHub has made it, not at the list's next poll.
+  /// Auto-merge looks like merging, since GitHub merges it as soon as it can.
+  private func look(_ state: PRActionState?) -> (glyph: Glyph, color: Color) {
+    guard let state, state.isOpen else { return (pr.glyph, pr.glyphColor) }
+    let group: PRGroup =
+      state.isDraft ? .draft : (state.inQueue || state.autoMergeOn) ? .merging : .open
+    return (group.glyph, group.color)
+  }
+
+  /// The state as GitHub names it, where it says more than the colour does.
+  static func stateName(_ state: PRActionState) -> String {
+    if !state.isOpen { return "Closed" }
+    if state.isDraft { return "Draft" }
+    if state.inQueue { return "In merge queue" }
+    if state.autoMergeOn { return "Auto-merge" }
+    return "Open"
+  }
+
+  /// The state an action moves the PR to, whose colour and icon it takes.
+  static func leadsTo(_ action: PRAction) -> PRGroup {
+    switch action {
+    case .readyForReview, .disableAutoMerge, .dequeue: .open
+    case .convertToDraft: .draft
+    case .enableAutoMerge, .enqueue: .merging
+    case .merge: .merged
+    }
+  }
+}
+
 /// A branch name, monospaced and shortened in the middle when the line is tight. A click
 /// copies it.
 private struct BranchChip: View {

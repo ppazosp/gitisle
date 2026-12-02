@@ -79,6 +79,8 @@ public struct PullRequestDetails: Equatable, Sendable {
   public var checks: [Check]
   /// Preview deploys of the head commit.
   public var previews: [PreviewDeploy]
+  /// What you can change on the PR now, such as marking it ready or merging it.
+  public var actionState: PRActionState?
   public var fetchedAt: Date
 
   public init(
@@ -88,9 +90,11 @@ public struct PullRequestDetails: Equatable, Sendable {
     requestedReviewers: [Reviewer] = [], reviews: [Review] = [], commentCount: Int = 0,
     checks: [Check] = [],
     previews: [PreviewDeploy] = [],
+    actionState: PRActionState? = nil,
     fetchedAt: Date = Date()
   ) {
     self.previews = previews
+    self.actionState = actionState
     self.id = id
     self.author = author
     self.authorAvatar = authorAvatar

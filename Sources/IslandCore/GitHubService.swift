@@ -472,6 +472,10 @@ extension GitHubService {
         rateLimit { limit remaining resetAt }
         node(id: $id) { ... on PullRequest {
           id author { login avatarUrl(size: 64) } baseRefName headRefName createdAt
+          state isDraft headRefOid mergeStateStatus isMergeQueueEnabled
+          viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
+          autoMergeRequest { enabledAt } mergeQueueEntry { id } stack { id }
+          repository { viewerPermission viewerDefaultMergeMethod }
           additions deletions changedFiles
           files(first: 100) { nodes { path additions deletions changeType } }
           reviewRequests(first: 10) { nodes { requestedReviewer {
@@ -548,7 +552,75 @@ extension GitHubService {
       reviews: reviews,
       commentCount: (node["comments"] as? [String: Any])?["totalCount"] as? Int ?? 0,
       checks: checks,
-      previews: commit.flatMap(previews) ?? [], fetchedAt: now)
+      previews: commit.flatMap(previews) ?? [], actionState: actionState(node), fetchedAt: now)
+  }
+
+  /// What the page needs to offer its actions; nil when GitHub left the fields out.
+  static func actionState(_ node: [String: Any]) -> PRActionState? {
+    guard let state = node["state"] as? String, let draft = node["isDraft"] as? Bool,
+      let head = node["headRefOid"] as? String
+    else { return nil }
+    let repository = node["repository"] as? [String: Any]
+    let permission = repository?["viewerPermission"] as? String ?? ""
+    return PRActionState(
+      isOpen: state == "OPEN", isDraft: draft, headOID: head,
+      canUpdate: node["viewerCanUpdate"] as? Bool ?? false,
+      canPush: ["WRITE", "MAINTAIN", "ADMIN"].contains(permission),
+      canEnableAutoMerge: node["viewerCanEnableAutoMerge"] as? Bool ?? false,
+      canDisableAutoMerge: node["viewerCanDisableAutoMerge"] as? Bool ?? false,
+      autoMergeOn: node["autoMergeRequest"] is [String: Any],
+      inQueue: node["mergeQueueEntry"] is [String: Any],
+      queueEnabled: node["isMergeQueueEnabled"] as? Bool ?? false,
+      mergeStateStatus: node["mergeStateStatus"] as? String ?? "UNKNOWN",
+      mergeMethod: repository?["viewerDefaultMergeMethod"] as? String ?? "MERGE",
+      inStack: node["stack"] is [String: Any],
+      canMergeAsAdmin: node["viewerCanMergeAsAdmin"] as? Bool ?? false)
+  }
+
+  /// Makes one of the changes a PR's page offers, as its button on GitHub does. Some merges go
+  /// through REST's background merge instead (see `restMerge`).
+  public func perform(_ action: PRAction, on pr: PullRequest, state: PRActionState) async throws {
+    if let (path, fields) = Self.restMerge(
+      action, repository: pr.repository, number: pr.number, state: state)
+    {
+      if let restWrite {
+        _ = try await restWrite("PUT", path)
+      } else {
+        guard let gh = ProcessRunner.executable("gh") else {
+          throw ProcessFailure.unavailable("GitHub CLI (gh)")
+        }
+        // -F sends true as a boolean; the rest go as strings.
+        let arguments = fields.flatMap { field in
+          [field.value == "true" ? "-F" : "-f", "\(field.key)=\(field.value)"]
+        }
+        _ = try await ProcessRunner.run(
+          gh, arguments: ["api", "--method", "PUT", path] + arguments)
+      }
+      return
+    }
+    let (query, variables) = action.mutation(pullRequestID: pr.id, state: state)
+    _ = try await request(query: query, variables: variables)
+  }
+
+  /// GitHub's background merge, for what its GraphQL calls turn down: a stacked PR's merge or
+  /// queueing, where the PRs below it in the stack go with it, and an admin's merge past a
+  /// merge queue. Its path, and fields that pin the commit you saw; nil for anything else.
+  static func restMerge(
+    _ action: PRAction, repository: String, number: Int, state: PRActionState
+  ) -> (path: String, fields: [(key: String, value: String)])? {
+    let pastQueue = action == .merge && state.queueEnabled
+    let stacked = state.inStack && (action == .merge || action == .enqueue)
+    guard pastQueue || stacked, isRepository(repository), number > 0 else { return nil }
+    var fields: [(key: String, value: String)] = [("sha", state.headOID)]
+    if action == .enqueue {
+      fields.append(("merge_action", "merge_queue"))
+    } else if pastQueue {
+      fields += [("merge_action", "direct_merge"), ("bypass_rules", "true")]
+    } else {
+      fields.append(("merge_action", "default"))
+    }
+    if action == .merge { fields.append(("merge_method", state.mergeMethod.lowercased())) }
+    return ("repos/\(repository)/pulls/\(number)/merge-async", fields)
   }
 
   /// A person's, team's, or bot's picture, from GitHub's own avatar host only.
