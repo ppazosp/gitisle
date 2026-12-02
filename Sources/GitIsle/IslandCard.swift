@@ -61,7 +61,7 @@ struct IslandCard: View {
           picture(authorImage, size: 38, circular: true, fallback: author)
           Text(author).font(.system(size: 25, weight: .medium))
           if let byline {
-            Text("· \(byline)").font(.system(size: 23)).foregroundStyle(.white.opacity(0.5))
+            Text(byline).font(.system(size: 23)).foregroundStyle(.white.opacity(0.5))
           }
         }
         .padding(.top, 18)
