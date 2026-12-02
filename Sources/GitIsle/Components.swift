@@ -615,3 +615,20 @@ struct HintLayer: View {
     .animation(.easeOut(duration: 0.18), value: store.hint)
   }
 }
+
+/// The island's own buttons: system prominent buttons turn grey in a panel that isn't the
+/// active window, which the island never is.
+struct IslandButtonStyle: ButtonStyle {
+  let prominent: Bool
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: 12, weight: .semibold))
+      .foregroundStyle(prominent ? .black : .white.opacity(0.85))
+      .padding(.horizontal, 14).padding(.vertical, 6)
+      .background(Capsule().fill(prominent ? .white : .white.opacity(0.1)))
+      .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
+      .contentShape(Capsule())
+  }
+}

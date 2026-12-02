@@ -93,12 +93,12 @@ struct OnboardingFooter: View {
       Spacer()
       if step != .welcome {
         Button("Back") { move(-1) }
-          .buttonStyle(StepButtonStyle(prominent: false))
+          .buttonStyle(IslandButtonStyle(prominent: false))
       }
       Button(isLast ? "Start using GitIsle" : "Continue") {
         if isLast { store.finishOnboarding() } else { move(1) }
       }
-      .buttonStyle(StepButtonStyle(prominent: true))
+      .buttonStyle(IslandButtonStyle(prominent: true))
       .keyboardShortcut(.defaultAction)
       .disabled(!canContinue)
     }
@@ -425,23 +425,6 @@ private struct StepToggle: View {
     }
     .padding(12)
     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface))
-  }
-}
-
-/// The island's own buttons: system prominent buttons turn grey in a panel that isn't the
-/// active window, which the island never is.
-private struct StepButtonStyle: ButtonStyle {
-  let prominent: Bool
-  @Environment(\.isEnabled) private var isEnabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.system(size: 12, weight: .semibold))
-      .foregroundStyle(prominent ? .black : .white.opacity(0.85))
-      .padding(.horizontal, 14).padding(.vertical, 6)
-      .background(Capsule().fill(prominent ? .white : .white.opacity(0.1)))
-      .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
-      .contentShape(Capsule())
   }
 }
 

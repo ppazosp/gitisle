@@ -146,7 +146,7 @@ private struct SharePicker: View {
             }), fontSize: 11
         )
         .hint("Merged in the last")
-        ShareButtonLabel(title: allPicked ? "Pick none" : "Pick all \(visible.count)") {
+        Button(allPicked ? "Pick none" : "Pick all \(visible.count)") {
           withAnimation(Motion.snappy) {
             if allPicked {
               store.sharing?.picked.subtract(visible.map(\.id))
@@ -155,6 +155,7 @@ private struct SharePicker: View {
             }
           }
         }
+        .buttonStyle(IslandButtonStyle(prominent: false))
         .disabled(visible.isEmpty)
       }
       Group {
@@ -208,9 +209,10 @@ private struct SharePicker: View {
             .font(.system(size: 12, design: .monospaced))
         }
         Spacer()
-        ShareButtonLabel(title: "Next", systemImage: "chevron.right", primary: true) {
+        Button("Next") {
           store.shareNext()
         }
+        .buttonStyle(IslandButtonStyle(prominent: true))
         .disabled(picked.isEmpty)
       }
       .font(.system(size: 12))
@@ -314,10 +316,12 @@ private struct ShareCardPage: View {
         .frame(maxWidth: .infinity)
       HStack(spacing: 8) {
         Spacer()
-        ShareButtonLabel(title: "Save…") { store.saveShare() }
-        ShareButtonLabel(title: "Copy", systemImage: "doc.on.doc", primary: true) {
+        Button("Save…") { store.saveShare() }
+          .buttonStyle(IslandButtonStyle(prominent: false))
+        Button("Copy") {
           store.copyShare()
         }
+        .buttonStyle(IslandButtonStyle(prominent: true))
       }
       .disabled(store.shareCardView() == nil)
     }
@@ -358,40 +362,5 @@ private struct ShareTextField: View {
     )
     .contentShape(Rectangle())
     .onTapGesture { focused = true }
-  }
-}
-
-/// A capsule button for the share page; the primary one is filled.
-private struct ShareButtonLabel: View {
-  let title: String
-  var systemImage: String?
-  var primary = false
-  let action: () -> Void
-  @State private var hovered = false
-  @Environment(\.isEnabled) private var enabled
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        Text(title)
-        if let systemImage {
-          Image(systemName: systemImage).font(.system(size: 10, weight: .bold))
-        }
-      }
-      .font(.system(size: 12, weight: .semibold))
-      .foregroundStyle(primary ? .black : .white.opacity(0.85))
-      .padding(.horizontal, 12)
-      .frame(height: 26)
-      .background(
-        Capsule().fill(
-          primary
-            ? .white.opacity(hovered ? 1 : 0.9)
-            : .white.opacity(hovered ? 0.12 : 0.07))
-      )
-      .contentShape(Capsule())
-      .opacity(enabled ? 1 : 0.4)
-    }
-    .buttonStyle(.plain)
-    .smoothHover($hovered)
   }
 }
