@@ -426,8 +426,26 @@ public actor GitHubService {
       guard let gh = ProcessRunner.executable("gh") else {
         throw ProcessFailure.unavailable("GitHub CLI (gh)")
       }
-      output = try await ProcessRunner.run(
-        gh, arguments: ["api", "graphql", "--input", "-"], input: body)
+      // GitHub's servers fail now and then (502, 503, 504) and answer a moment later. A read
+      // tries once more; a write doesn't, since the first try may have gone through.
+      let reads = !query.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("mutation")
+      var attempt = 0
+      while true {
+        do {
+          output = try await ProcessRunner.run(
+            gh, arguments: ["api", "graphql", "--input", "-"], input: body)
+          break
+        } catch let ProcessFailure.failed(message) {
+          guard let status = Self.serverError(message) else { throw ProcessFailure.failed(message) }
+          if reads, attempt == 0 {
+            attempt += 1
+            try await Task.sleep(for: .seconds(1.5))
+            continue
+          }
+          throw ProcessFailure.failed(
+            "GitHub had a server error (\(status)). Try again in a moment.")
+        }
+      }
     }
     guard let json = try JSONSerialization.jsonObject(with: output) as? [String: Any] else {
       throw ProcessFailure.failed("GitHub returned an unreadable response.")
@@ -447,6 +465,15 @@ public actor GitHubService {
         errors.compactMap { $0["message"] as? String }.joined(separator: "\n"))
     }
     return json
+  }
+
+  /// The status of a GitHub server error in `gh`'s message, such as 502 in "gh: HTTP 502";
+  /// nil for any other failure.
+  static func serverError(_ message: String) -> Int? {
+    guard let range = message.range(of: #"HTTP 5\d\d"#, options: .regularExpression) else {
+      return nil
+    }
+    return Int(message[range].dropFirst(5))
   }
 
   public static func decode(_ row: [String: Any]) throws -> PullRequest {
