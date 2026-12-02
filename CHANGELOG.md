@@ -2,6 +2,33 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.5.0](https://github.com/ppazosp/gitisle/compare/v0.3.12...v0.5.0) (2026-12-02)
+
+
+### Features
+
+* "What's new" after an update, a page per new feature ([#103](https://github.com/ppazosp/gitisle/issues/103)) ([7629e5a](https://github.com/ppazosp/gitisle/commit/7629e5a9c839bf3bae33868c36d064187f98305c))
+* a failed Actions check opens to the end of its log ([#97](https://github.com/ppazosp/gitisle/issues/97)) ([a750161](https://github.com/ppazosp/gitisle/commit/a7501613c51c0e31c4fdf641429b8d9ec2ffd9d8))
+* a PR's comments as a thread under its checks, with reactions and a box to add one ([#96](https://github.com/ppazosp/gitisle/issues/96)) ([d30878d](https://github.com/ppazosp/gitisle/commit/d30878d38727c2c2f40c1ce221a6f0c56d3f6ba2))
+* change a PR's state from its page, with a press-and-hold merge ([#91](https://github.com/ppazosp/gitisle/issues/91)) ([1c3ef3a](https://github.com/ppazosp/gitisle/commit/1c3ef3a34bd79a82d3a8d43492f3d7aa63706f97))
+* new app icon, the notch as an island with a check ring ([#94](https://github.com/ppazosp/gitisle/issues/94)) ([0545289](https://github.com/ppazosp/gitisle/commit/05452899244accebcacc19d400b5d6c1978b619b))
+* re-run a PR's failed checks, and copy a branch name with a click ([#90](https://github.com/ppazosp/gitisle/issues/90)) ([adaea0b](https://github.com/ppazosp/gitisle/commit/adaea0beb841116bcc8fecabf713138fcbd668f4))
+* share cards on the island, for one PR or several merged ones ([#100](https://github.com/ppazosp/gitisle/issues/100)) ([9c69265](https://github.com/ppazosp/gitisle/commit/9c692656ddc00fbb0a6ae042492aa8652becf755))
+* smoother hover, scroll bars that show while scrolling, a quota bar, and a taller PR page ([#95](https://github.com/ppazosp/gitisle/issues/95)) ([5dee5b2](https://github.com/ppazosp/gitisle/commit/5dee5b21d6becfd5c23aa1e453438979a7d7ac35))
+
+
+### Bug Fixes
+
+* a folded stack's whole row opens it, with the outline stack icon ([#102](https://github.com/ppazosp/gitisle/issues/102)) ([0e6167f](https://github.com/ppazosp/gitisle/commit/0e6167f9d158c56c6cd5105ffbed17ddf51b6676))
+* a GitHub server error retries a read once, then says what happened ([#104](https://github.com/ppazosp/gitisle/issues/104)) ([2d467a0](https://github.com/ppazosp/gitisle/commit/2d467a0346934b5d6751b21fb49cf54a671b533c))
+* a PR page loads in three sections, and loading shows only the spinner ([#101](https://github.com/ppazosp/gitisle/issues/101)) ([4c407ac](https://github.com/ppazosp/gitisle/commit/4c407ac0c2461bc51377635f1f0ca03b7d29d6de))
+* the quota bar runs from grey to amber to red, without green ([#99](https://github.com/ppazosp/gitisle/issues/99)) ([43d9b09](https://github.com/ppazosp/gitisle/commit/43d9b092097b18439cc4098f5ee4c8c01547a604))
+
+
+### Performance Improvements
+
+* read GitHub less, and waste less work ([#105](https://github.com/ppazosp/gitisle/issues/105)) ([c59c931](https://github.com/ppazosp/gitisle/commit/c59c931dd5d139ce973a30cf3ab6fa25feab8044))
+
 ## [0.3.12](https://github.com/ppazosp/gitisle/compare/v0.3.11...v0.3.12) (2026-12-01)
 
 
