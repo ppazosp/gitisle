@@ -41,13 +41,16 @@ struct StackShareCard: View {
     return owners.count == 1 ? owners.first ?? "" : "\(repos.count) repositories"
   }
 
-  /// "Nov 3 – Dec 1", the first merge to the last; one date when they all merged that day.
+  /// "over 29 days", from the first merge to the last, both days counted; "in a day" for one.
   private var span: String? {
     let dates = pullRequests.compactMap(\.mergedAt).sorted()
     guard let first = dates.first, let last = dates.last else { return nil }
-    let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
-    if Calendar.current.isDate(first, inSameDayAs: last) { return first.formatted(day) }
-    return "\(first.formatted(day)) – \(last.formatted(day))"
+    let calendar = Calendar.current
+    let days =
+      (calendar.dateComponents(
+        [.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)
+      ).day ?? 0) + 1
+    return days == 1 ? "in a day" : "over \(days) days"
   }
 
   /// The card as a PNG, at twice its size.
@@ -137,14 +140,22 @@ private struct ShoreBand: Shape {
       d -= arc
       return (CGPoint(x: outer.maxX, y: bottom - radius - d), CGVector(dx: 1, dy: 0))
     }
-    // An uneven coast, like the logo's: long swells every band shares, so sand, foam and
-    // shallows bulge together, plus a lumpier edge of each band's own. Wavelengths that don't
-    // divide each other keep the pattern from repeating along the card.
+    // A coast of rounded lobes, like the logo's: each bulges out in an arc and meets the
+    // next in a soft notch. Lobes stretch and shrink along the edge, and each band's lobes
+    // drift a little from the band inside it, so the lines never run parallel.
     func ripple(_ d: CGFloat) -> CGFloat {
-      let swell = sin(d / 211 + 0.6) + 0.7 * sin(d / 89 + 2.1) + 0.45 * sin(d / 53 + 4.0)
-      let own = sin(d / 37 + seed) + 0.6 * sin(d / 17 + seed * 2.3) + 0.3 * sin(d / 9 + seed * 3.1)
-      return (8 + reach * 0.06) * swell + (2.5 + reach * 0.03) * own
+      let width = 150 + reach * 0.7
+      let phase = d / width + 0.35 * sin(d / 197 + seed * 0.4) + 0.2 * sin(d / 83 + 1.3)
+      // Round on the outside, soft where two lobes meet: part lobe, part plain wave. The beach
+      // gets the most lobe; deeper water rolls more smoothly.
+      let round: CGFloat = reach < 60 ? 0.6 : 0.3
+      let lobe =
+        round * pow(abs(sin(.pi * phase)), 0.8) + (1 - round) * (0.5 - 0.5 * cos(2 * .pi * phase))
+      let size = (6 + reach * 0.08) * (0.7 + 0.3 * sin(d / 151 + seed * 0.7))
+      let swell = (5 + reach * 0.04) * sin(d / 263 + 0.6)
+      return size * (2 * lobe - 1) + swell
     }
+
     var path = Path()
     var d: CGFloat = 0
     var first = true

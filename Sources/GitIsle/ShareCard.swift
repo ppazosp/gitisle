@@ -51,10 +51,10 @@ struct ShareCard: View {
     }
   }
 
-  /// "merged Dec 1", or "opened Nov 28" for one not merged.
+  /// The day it merged, "Dec 1", or "opened Nov 28" for one not merged.
   private var timing: String? {
     let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
-    if let merged = pr.mergedAt { return "merged \(merged.formatted(day))" }
+    if let merged = pr.mergedAt { return merged.formatted(day) }
     guard let created = details.createdAt ?? pr.createdAt else { return nil }
     return "opened \(created.formatted(day))"
   }
