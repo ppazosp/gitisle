@@ -62,8 +62,7 @@ svg {
    reduced motion they show normally. */
 @media (prefers-reduced-motion: no-preference) {
   .js:not(.intro-done) [data-intro],
-  .js:not(.intro-done) #hero-title,
-  .js:not(.intro-done) [data-screen-frame] {
+  .js:not(.intro-done) #hero-title {
     visibility: hidden;
   }
 }
@@ -85,13 +84,3 @@ svg {
   max-width: var(--max);
   margin: 0 auto;
 }
-
-.eyebrow {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-

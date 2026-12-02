@@ -1,120 +1,60 @@
 <!doctype html>
-<!-- The social preview image (public/og.png). Render with og/render.sh.
+<!-- The social preview image (public/og.png), in the site's style: GitIsle's island, the words
+     written in its sand and the real notch playing. Render with og/render.sh.
      No URL in the image: X overlays the domain on its bottom-left corner and LinkedIn prints it below. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <link rel="stylesheet" href="island.css" />
     <style>
-      @font-face {
-        font-family: 'Geist';
-        src: url('../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
-        font-weight: 100 900;
+      .sand {
+        left: 110px;
+        width: 980px;
+        height: 390px;
       }
-      * {
-        margin: 0;
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        width: 1200px;
-        height: 630px;
-        overflow: hidden;
-        background: #000;
-        color: #fff;
-        font-family: 'Geist', sans-serif;
-        -webkit-font-smoothing: antialiased;
-      }
-      .glow {
+      .copy {
         position: absolute;
-        inset: 0;
-        background:
-          radial-gradient(520px 380px at 16% 108%, rgba(63, 185, 80, 0.2), transparent 70%),
-          radial-gradient(560px 420px at 92% 104%, rgba(163, 113, 247, 0.24), transparent 70%);
+        left: 156px;
+        top: 50px;
+        width: 470px;
       }
-      .brand {
-        position: absolute;
-        left: 72px;
-        top: 60px;
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        font-size: 40px;
-        font-weight: 600;
-        letter-spacing: -0.03em;
-      }
-      .brand img {
-        width: 84px;
-        height: 84px;
+      .logo img {
+        width: 76px;
+        height: 76px;
       }
       h1 {
-        position: absolute;
-        left: 72px;
-        top: 232px;
-        font-size: 60px;
-        font-weight: 600;
-        line-height: 1.02;
-        letter-spacing: -0.045em;
+        margin-top: 24px;
+        font-size: 44px;
       }
       .sub {
-        position: absolute;
-        left: 72px;
-        top: 390px;
-        font-size: 26px;
-        color: #a1a1a8;
-        letter-spacing: -0.01em;
+        margin-top: 18px;
+        font-size: 22px;
       }
-      /* The real island, hanging from the top edge like the notch: large enough to read, with
-         the notch's curved ears and an edge that shows against the black. */
       .notch {
-        position: absolute;
-        top: 0;
-        right: 44px;
-        width: 548px;
-      }
-      .notch::before {
-        content: '';
-        position: absolute;
-        inset: -120px -160px auto;
-        height: 420px;
-        background: radial-gradient(closest-side, rgba(255, 255, 255, 0.07), transparent);
-      }
-      .island {
-        position: relative;
-        border-radius: 0 0 34px 34px;
-        overflow: hidden;
-        box-shadow:
-          0 0 0 1.5px rgba(255, 255, 255, 0.16),
-          0 40px 90px rgba(0, 0, 0, 0.7);
-      }
-      .island img {
-        display: block;
-        width: 100%;
-      }
-      .ear {
-        position: absolute;
-        top: 0;
-        width: 18px;
-        height: 18px;
-      }
-      .ear--l {
-        left: -18px;
-        background: radial-gradient(circle at 0 100%, transparent 17.5px, #000 18px);
-      }
-      .ear--r {
-        right: -18px;
-        background: radial-gradient(circle at 100% 100%, transparent 17.5px, #000 18px);
+        right: 150px;
+        width: 380px;
       }
     </style>
   </head>
   <body>
-    <div class="glow"></div>
-    <div class="brand"><img src="../public/logo.png" alt="" />GitIsle</div>
-    <h1>Your pull requests,<br />in the notch.</h1>
-    <p class="sub">Free and open source for macOS.</p>
-    <div class="notch">
-      <span class="ear ear--l"></span>
-      <span class="ear ear--r"></span>
-      <div class="island"><img src="../src/assets/island/list.png" alt="" /></div>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="sand-hollow" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+    <canvas id="shore" data-ring="0.6" data-radius="44"></canvas>
+    <div class="sand"></div>
+    <div class="copy">
+      <span class="logo"><img src="../public/app-icon.png" alt="" /></span>
+      <h1>Your pull requests,<br />in the notch.</h1>
+      <p class="sub">Free and open source for macOS.</p>
     </div>
+    <div class="notch"><img src="../src/assets/island/list.png" alt="" /></div>
+    <div class="maker">
+      <img src="../public/media/pablo.png" alt="" />
+      <span>Made by <strong>ppazosp</strong></span>
+    </div>
+    <script src="island.js"></script>
   </body>
 </html>

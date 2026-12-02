@@ -11,14 +11,13 @@ npm run build    # writes dist/
 
 ## How the page works
 
-- The hero pins while you scroll, and a MacBook screen rises from the bottom.
-  Its island morphs between real captures of the app in
-  `src/assets/island/`, with a caption for each state
-  (`src/scripts/landing.ts`). The banner state plays several announcements in
-  turn under one caption. On phones the view zooms onto the island
-  instead of shrinking the whole screen.
-- With reduced motion, the page shows the expanded island and every caption
-  without animation.
+- One screen, no scrolling. The page is GitIsle's island: a canvas behind it
+  draws the sea and a moving shore around the notch (`src/scripts/shore.ts`).
+  Inside the notch, GitIsle's own island hangs from the top
+  (`src/components/Notch.astro`) and plays on a loop through real captures of
+  the app in `src/assets/island/`, with a line for each
+  (`src/scripts/landing.ts`).
+- With reduced motion, the island shows the board, and the water stands still.
 
 ## Refreshing the island captures
 
@@ -30,7 +29,10 @@ GITISLE_PREVIEW_LABEL="Updated just now" dist/GitIsle.app/Contents/MacOS/GitIsle
   --snapshot "$PWD/.artifacts/list.png" -AppleLocale en_US -AppleLanguages "(en)"
 ```
 
-Use `--collapsed` or `--board` for the other states. The banner
+Use `--collapsed` or `--board` for the other states. The PR page states come from
+`--details demo6` (page), `--details demo1 --dropdown pr-state-demo1` (merge),
+`--details demo2 --log unit` (checks) and `--share demo6 several card` with
+`GITISLE_CARD_TITLE="Island polish"` (share). The banner
 step plays five announcements; capture each with `--event opened`, `ready`,
 `merged`, `failed`, and `review`, saved as `banner-<kind>.png`. Then crop each capture to the island body: 52 px from each side and 32 px from
 the bottom (the capture's margin plus the notch corners), and update

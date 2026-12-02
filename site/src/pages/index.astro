@@ -1,64 +1,21 @@
 ---
 import GitHubMark from '../components/GitHubMark.astro';
 import MicroButton from '../components/MicroButton.astro';
-import Screen from '../components/Screen.astro';
+import Notch from '../components/Notch.astro';
 import Base from '../layouts/Base.astro';
-import { BREW, CHANNELS, DMG, INSTALL_SCRIPT, REPO } from '../lib/links';
-import details from '../assets/new/details.png';
-import diff from '../assets/new/diff.png';
-import mergeFailed from '../assets/new/merge-failed.png';
-import previewReady from '../assets/new/preview-ready.png';
-import shareCard from '../assets/new/share-card.jpg';
-import board from '../assets/island/board.png';
-import live from '../assets/island/live.png';
+import { BREW, CHANNELS, DMG, REPO } from '../lib/links';
 
-// One caption per island state, in the order the story plays.
+// What the island shows as it plays, one line each, in the order it plays them.
 const steps = [
-  { state: 'idle', title: 'Invisible at rest.', body: "Nothing happening? It's just your notch." },
-  { state: 'banner', title: 'Only what matters.', body: 'A new draft, ready for review, failed checks, ready to merge: each step slides out of the notch, then gets out of the way.' },
-  { state: 'live', title: 'Live while you ship.', body: "Once it starts merging, the notch shows its number, the merge queue's checks and a timer until it lands." },
-  { state: 'list', title: 'Every PR, one hover away.', body: 'Grouped by repository, with checks, previews, stacks and what needs you. Click one to open it.' },
-  { state: 'board', title: 'Or as a board.', body: 'Draft, open, merging, merged. Stacks fold into a pile. Filter by state, repository or time.' },
-];
-
-// What 0.2 adds, each with a real capture of the app.
-const news = [
-  {
-    title: 'Every PR has a page.',
-    body: "Click a PR and the island opens it: the files it touches as a tree, every check with its status, who's reviewing and a link to its preview.",
-    images: [{ image: details, alt: 'A PR page: its files as a tree beside its checks, two of them failed' }],
-  },
-  {
-    title: 'Read the diff without leaving.',
-    body: 'Open a file to see what changed, in one column or side by side, with the words that changed marked.',
-    images: [{ image: diff, alt: 'A diff side by side: the old file on the left, the new on the right' }],
-  },
-  {
-    title: 'Stacks fold into a pile.',
-    body: 'PRs built on each other gather into one card, in the colour of the worst one. Click to fan them out.',
-    images: [{ image: board, alt: 'The board, with a stack of two PRs folded into one card in the Open column' }],
-  },
-  {
-    title: 'Previews and the merge queue, live.',
-    body: "Know the moment a preview deploy is ready, and open it in a click. While a PR is in the merge queue, the notch shows the queue's checks, and tells you if the merge fails.",
-    images: [
-      { image: live, alt: "The live bar: a PR merging, with the merge queue's checks and a timer" },
-      { image: previewReady, alt: 'A banner: Preview ready, orbit-web and orbit-docs' },
-      { image: mergeFailed, alt: 'A banner: Merge failed' },
-    ],
-  },
-  {
-    title: 'Share what you shipped.',
-    body: 'Every PR has a card to post, with its repository, its author and how much it changed. One click opens the share menu.',
-    images: [{ image: shareCard, alt: 'A share card: Landing page, merged after 10h 40m, 5,159 lines added across 31 files' }],
-  },
-];
-
-const promises = [
-  { title: 'Only when you click', body: 'GitIsle reads GitHub and changes something only when you ask, like re-running failed checks. It never reviews, comments or marks anything as read.' },
-  { title: 'Private', body: 'No account, no telemetry, no server. It uses your existing gh login.' },
-  { title: 'Native', body: 'SwiftUI and AppKit. Light on battery, at home in the notch.' },
-  { title: 'Open source', body: 'MIT licensed. Read it, fork it, send a pull request.' },
+  { state: 'banner', title: 'Only what matters', body: 'Drafts, reviews, failed checks and merges slide out of the notch.' },
+  { state: 'live', title: 'Live while you ship', body: "The merge queue's checks and a timer until it lands." },
+  { state: 'list', title: 'Every PR, one hover away', body: 'Grouped by repository, with checks, previews and stacks.' },
+  { state: 'board', title: 'Or as a board', body: 'Draft, open, merging, merged. Stacks fold into a pile.' },
+  { state: 'page', title: 'Every PR has a page', body: 'Files, checks, reviewers and the conversation.' },
+  { state: 'merge', title: 'Merge from the island', body: 'Ready, queue or merge. Press and hold to merge.' },
+  { state: 'checks', title: 'See why a check failed', body: 'The log opens where the error is. Re-run in a click.' },
+  { state: 'diff', title: 'Read the diff', body: 'In one column or side by side.' },
+  { state: 'share', title: 'Share what you shipped', body: 'A PR, or a group of them, as a card to post.' },
 ];
 ---
 
@@ -66,169 +23,87 @@ const promises = [
   title="GitIsle · Your pull requests, in the notch"
   description="GitIsle is a free, open-source macOS app that turns your MacBook's notch into a live view of your GitHub pull requests: merges, checks, reviews and what needs you."
 >
-  <main id="top">
-    <section class="hero" aria-labelledby="hero-title" id="features">
-      <div class="hero-glow" aria-hidden="true"></div>
+  <!-- The island: sea and a moving shore around the notch, drawn behind the page. -->
+  <canvas class="shore" data-shore aria-hidden="true"></canvas>
 
-      <div class="hero-copy">
-        <p class="eyebrow" data-intro>Open source · macOS 14+</p>
+  <!-- Sand's unevenness: noise that roughens the edge of the icon's hollow. -->
+  <svg class="filters" aria-hidden="true" width="0" height="0">
+    <filter id="sand-hollow" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="noise" />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="9" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+
+  <main id="top" class="page">
+    <section class="notch" data-notch aria-labelledby="hero-title">
+      <div class="copy">
+        <span class="logo" data-intro><img src="/app-icon.png" alt="GitIsle" width="88" height="88" /></span>
         <h1 id="hero-title">Your pull requests,<br />in the notch.</h1>
-        <p class="hero-sub" data-intro>
+        <p class="sub" data-intro>
           GitIsle turns your MacBook's notch into a live view of GitHub. It stays invisible until something
           ships, then shows what's merging, what's failing and what needs you.
         </p>
-        <div class="hero-actions" data-intro>
-          <MicroButton variant="copy" command={BREW} />
-          <MicroButton variant="star" href={REPO} />
-        </div>
-        <div data-intro>
-          <a class="hero-link" href="#install">More ways to install →</a>
+        <div class="actions" data-intro>
+          <MicroButton variant="copy" command={BREW} tone="sand" />
+          <div class="actions-row">
+            <MicroButton variant="download" href={DMG} tone="sand" />
+            <MicroButton variant="star" href={REPO} tone="sand" />
+          </div>
         </div>
       </div>
 
-      <div class="stage" data-stage>
-        <Screen />
-        <div class="captions" data-captions>
+      <!-- The app itself: its island hangs from the top of the notch and plays on a loop. -->
+      <div class="demo" data-demo aria-label="GitIsle in the notch, playing through what it shows">
+        <Notch />
+        <div class="captions" aria-live="off">
           {
-            steps.map((s, i) => (
+            steps.map((s) => (
               <div class="caption" data-step={s.state}>
-                <span class="caption-index">
-                  {String(i + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
-                </span>
                 <h2>{s.title}</h2>
                 <p>{s.body}</p>
               </div>
             ))
           }
         </div>
-      </div>
-    </section>
-
-    <section id="new" class="section new" aria-labelledby="new-title">
-      <div class="container">
-        <p class="eyebrow reveal">New in 0.2</p>
-        <h2 id="new-title" class="section-title reveal">Open any PR,<br />right in the notch.</h2>
-        <div class="news">
+        <!-- The app's page dots: the current one is a bar that fills until the next part. Each
+             dot jumps to its part; the loop plays on from there. -->
+        <div class="dots" data-carousel hidden>
           {
-            news.map((n, i) => (
-              <article class:list={['news-item', { flip: i % 2 === 1 }]}>
-                <div class="news-copy reveal">
-                  <h3>{n.title}</h3>
-                  <p>{n.body}</p>
-                </div>
-                <div class:list={['news-shots reveal', { stacked: n.images.length > 1 }]}>
-                  {n.images.map((shot) => (
-                    <img src={shot.image.src} alt={shot.alt} width={shot.image.width / 2} height={shot.image.height / 2} loading="lazy" decoding="async" />
-                  ))}
-                </div>
-              </article>
+            steps.map((s, i) => (
+              <button type="button" class="dot" data-dot={i} aria-label={s.title}>
+                <span class="dot-fill" />
+              </button>
             ))
           }
         </div>
       </div>
     </section>
 
-    <section class="section promises" aria-label="Principles">
-      <div class="container promise-grid">
+    <footer class="maker" aria-label="Made by">
+      <img src="/media/pablo.png" alt="" width="36" height="36" />
+      <span>Made by <strong>ppazosp</strong></span>
+      <ul>
         {
-          promises.map((p) => (
-            <div class="promise reveal">
-              <h3>{p.title}</h3>
-              <p>{p.body}</p>
-            </div>
+          CHANNELS.map((c) => (
+            <li>
+              <a href={c.href} rel="me" aria-label={`${c.name}: ${c.handle}`}>
+                {c.name === 'LinkedIn' && (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.95v5.66H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z" />
+                  </svg>
+                )}
+                {c.name === 'X' && (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.58-6.63 7.58H.48l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93Zm-1.29 19.5h2.04L6.48 3.24H4.3l13.31 17.41Z" />
+                  </svg>
+                )}
+                {c.name === 'GitHub' && <GitHubMark />}
+              </a>
+            </li>
           ))
         }
-      </div>
-    </section>
-
-    <section id="install" class="section install" aria-labelledby="install-title">
-      <div class="container">
-        <p class="eyebrow reveal">Install</p>
-        <h2 id="install-title" class="section-title reveal">One line.<br />Then hover the notch.</h2>
-        <p class="section-lead reveal">
-          GitIsle needs macOS 14 or later and the GitHub CLI, signed in with <code>gh auth login</code>.
-        </p>
-
-        <div class="install-grid">
-          <div class="install-card reveal">
-            <h3>Homebrew</h3>
-            <div class="command" data-copy={BREW}>
-              <code>{BREW}</code>
-              <button type="button" aria-label="Copy the Homebrew command">Copy</button>
-            </div>
-            <p>Installs the GitHub CLI too, if you don't have it.</p>
-          </div>
-          <div class="install-card reveal">
-            <h3>Install script</h3>
-            <div class="command" data-copy={INSTALL_SCRIPT}>
-              <code>{INSTALL_SCRIPT}</code>
-              <button type="button" aria-label="Copy the install command">Copy</button>
-            </div>
-          </div>
-          <div class="install-card reveal">
-            <h3>Download</h3>
-            <p>
-              Open <strong>GitIsle.dmg</strong> and drag GitIsle into Applications. If macOS won't open it, use
-              <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security.
-            </p>
-            <a class="install-link" href={DMG}>Download GitIsle.dmg →</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="maker" class="section maker" aria-labelledby="maker-title">
-      <div class="container maker-inner">
-        <img class="maker-photo reveal" src="/media/pablo.png" alt="Pablo Pazos" width="160" height="160" loading="lazy" />
-        <div class="maker-copy">
-          <p class="eyebrow reveal">Made by</p>
-          <h2 id="maker-title" class="maker-name reveal">Pablo Pazos</h2>
-          <p class="maker-bio reveal">
-            I ship a lot of pull requests with a lot of agents, and I got tired of tabbing to GitHub to see what
-            merged. So I put it in the notch. Say hi, or tell me what to build next.
-          </p>
-          <ul class="channels reveal">
-            {
-              CHANNELS.map((c) => (
-                <li>
-                  <a href={c.href} rel="me">
-                    <span class="channel-icon" aria-hidden="true">
-                      {c.name === 'LinkedIn' && (
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.95v5.66H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z" />
-                        </svg>
-                      )}
-                      {c.name === 'X' && (
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.58-6.63 7.58H.48l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93Zm-1.29 19.5h2.04L6.48 3.24H4.3l13.31 17.41Z" />
-                        </svg>
-                      )}
-                      {c.name === 'GitHub' && <GitHubMark />}
-                    </span>
-                    <span class="channel-text">
-                      <span class="channel-name">{c.name}</span>
-                      <span class="channel-handle">{c.handle}</span>
-                    </span>
-                  </a>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <section class="section join" aria-labelledby="join-title">
-      <div class="container join-inner">
-        <img class="join-logo reveal" src="/app-icon.png" alt="GitIsle" width="120" height="120" />
-        <h2 id="join-title" class="join-title reveal">Put your PRs in the notch.</h2>
-        <p class="join-sub reveal">Free and open source, under the MIT license.</p>
-        <div class="join-actions reveal">
-          <MicroButton variant="download" href={DMG} />
-          <MicroButton variant="star" href={REPO} tone="light" />
-        </div>
-      </div>
-    </section>
+      </ul>
+    </footer>
   </main>
 
   <script>
@@ -237,465 +112,270 @@ const promises = [
 </Base>
 
 <style>
-  /* ---------- Hero and the island story ---------- */
-  .hero {
-    --peek: 150px;
-    position: relative;
-    height: 100svh;
-    min-height: 640px;
-    overflow: hidden;
-    background: #000;
-  }
-  .hero-glow {
-    position: absolute;
-    inset: auto -20% -40% -20%;
-    height: 80%;
-    background: radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0.09), transparent 70%);
+  /* One screen: the island, and the notch in it. Narrow or short windows scroll instead. */
+  .shore {
+    position: fixed;
+    z-index: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
   }
-
-  .hero-copy {
+  .page {
     position: relative;
     z-index: 1;
-    height: 100%;
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+
+  /* The island's sand: the page's big shape, hanging from the top and round at the bottom,
+     with the words written into it. The real notch hangs from its top edge, in black. */
+  .notch {
+    position: relative;
+    width: min(1280px, calc(100vw - 2 * var(--side, 120px)));
+    min-height: var(--notch-h, 72svh);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 40px;
+    padding: 0 48px;
+    /* The shore's innermost sand, with a little grain so it reads as sand, not paint. */
+    background:
+      radial-gradient(60% 50% at 20% 30%, rgba(255, 248, 225, 0.35), transparent 70%),
+      radial-gradient(50% 60% at 85% 80%, rgba(180, 140, 70, 0.12), transparent 70%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .15 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      #ebd49e;
+    border-radius: 0 0 var(--radius, 56px) var(--radius, 56px);
+    /* Words drawn with a finger: darker sand, a light rim below, a shadow above. */
+    --written: #8d6a33;
+    --written-soft: #9c7d4a;
+    color: var(--written);
+  }
+
+  .copy {
+    display: flex;
+    flex-direction: column;
     justify-content: center;
     gap: 22px;
-    padding: 84px var(--pad) calc(var(--peek) + 40px);
-    text-align: center;
+    padding: 48px 0;
   }
+  /* Wide, plain letters in dark sand. */
   h1 {
     margin: 0;
-    font-size: clamp(48px, 10vw, 120px);
-    font-weight: 600;
-    line-height: 0.92;
-    letter-spacing: -0.055em;
-    text-wrap: balance;
-  }
-  .hero-sub {
-    margin: 0;
-    max-width: 600px;
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--muted);
-  }
-  @media (min-width: 640px) {
-    .hero-sub {
-      font-size: 19px;
-    }
-  }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 14px 24px;
-  }
-  .hero-link {
-    display: inline-block;
-    margin-top: 16px;
-    font-size: 14px;
-    color: var(--muted);
-    text-decoration: none;
-  }
-  .hero-link:hover {
-    color: #fff;
-  }
-
-  .stage {
-    position: absolute;
-    z-index: 2;
-    left: 0;
-    right: 0;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 28px;
-    pointer-events: none;
-    transform: translateY(calc(100svh - var(--peek)));
-  }
-
-  .captions {
-    position: relative;
-    width: min(620px, calc(100vw - 2 * var(--pad)));
-    height: 120px;
-    text-align: center;
-  }
-  .caption {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    visibility: hidden;
-  }
-  .caption-index {
-    font-family: var(--mono);
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    color: var(--muted);
-  }
-  .caption h2 {
-    margin: 10px 0 8px;
-    font-size: clamp(24px, 3.4vw, 36px);
-    font-weight: 600;
-    letter-spacing: -0.04em;
-  }
-  .caption p {
-    margin: 0 auto;
-    max-width: 460px;
-    font-size: 16px;
-    line-height: 1.5;
-    color: var(--muted);
-  }
-
-  /* Without motion the story is laid out statically: the expanded island, then every caption. */
-  .hero.is-static {
-    height: auto;
-    overflow: visible;
-  }
-  .hero.is-static .stage {
-    position: relative;
-    padding: 0 var(--pad) 96px;
-  }
-  .hero.is-static .captions {
-    height: auto;
-    display: grid;
-    gap: 28px;
-  }
-  .hero.is-static .caption {
-    position: static;
-  }
-
-  /* ---------- Shared sections ---------- */
-  .section {
-    padding: 110px var(--pad);
-  }
-  @media (min-width: 900px) {
-    .section {
-      padding: 150px var(--pad);
-    }
-  }
-  .section-title {
-    margin: 16px 0 0;
-    font-size: clamp(40px, 7vw, 88px);
-    font-weight: 600;
-    line-height: 0.95;
-    letter-spacing: -0.055em;
-  }
-  .section-lead {
-    margin: 24px 0 0;
-    max-width: 560px;
-    font-size: 18px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  code {
-    font-family: var(--mono);
-    font-size: 0.9em;
-  }
-
-  /* ---------- New in 0.2 ---------- */
-  .new {
-    border-top: 1px solid var(--line);
-  }
-  .news {
-    display: grid;
-    gap: 96px;
-    margin-top: 72px;
-  }
-  .news-item {
-    display: grid;
-    gap: 28px;
-    align-items: center;
-  }
-  @media (min-width: 960px) {
-    .news-item {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-      gap: 64px;
-    }
-    .news-item.flip {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-    }
-    .news-item.flip .news-copy {
-      order: 2;
-    }
-  }
-  .news-copy h3 {
-    margin: 0 0 12px;
-    font-size: clamp(26px, 3.2vw, 36px);
-    font-weight: 600;
-    letter-spacing: -0.04em;
+    font-size: clamp(30px, 3.4vw, 50px);
+    font-weight: 700;
     line-height: 1.05;
+    letter-spacing: 0.02em;
+    color: #8a6630;
   }
-  .news-copy p {
+  .sub {
     margin: 0;
     max-width: 440px;
     font-size: 17px;
-    line-height: 1.55;
-    color: var(--muted);
+    line-height: 1.5;
+    color: var(--written-soft);
   }
-  .news-shots {
-    display: flex;
-    justify-content: center;
+  /* Half buried: the icon sits in a hollow in the sand, shaded along its top and lit along
+     its bottom lip, rather than floating over it. */
+  .filters {
+    position: absolute;
+    width: 0;
+    height: 0;
   }
-  .news-shots img {
-    max-width: 100%;
-    height: auto;
-    border-radius: 22px;
+  .logo {
+    position: relative;
+    align-self: flex-start;
+    display: block;
+    padding: 7px;
+  }
+  /* The hollow itself, its rim roughened by the noise so it's dug, not drawn. */
+  .logo::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 32px;
+    background: rgba(140, 105, 50, 0.16);
     box-shadow:
-      0 0 0 1px var(--line),
-      0 30px 80px rgba(0, 0, 0, 0.6);
+      inset 0 5px 9px rgba(100, 70, 25, 0.38),
+      inset 0 -2px 0 rgba(255, 250, 230, 0.55),
+      0 1px 0 rgba(255, 250, 230, 0.7);
+    filter: url(#sand-hollow);
   }
-  /* Small captures, like banners and the live bar, sit one under another at their own size. */
-  .news-shots.stacked {
-    flex-direction: column;
-    align-items: center;
-    gap: 18px;
+  .logo img {
+    position: relative;
+    display: block;
+    width: 88px;
+    height: 88px;
+    /* A little sand settled on its edge. */
+    filter: drop-shadow(0 -1px 1px rgba(90, 60, 20, 0.35));
   }
-  .news-shots.stacked img {
-    width: min(100%, 460px);
-    border-radius: 22px;
+  /* As wide as the install command; Download and Star share that width. */
+  .actions {
+    display: inline-grid;
+    gap: 12px;
+    width: max-content;
+    max-width: 100%;
+  }
+  .actions-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .actions-row :global(.micro) {
+    width: 100%;
   }
 
-  /* ---------- Principles ---------- */
-  .promises {
-    padding-top: 90px;
-    padding-bottom: 90px;
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
+  /* The demo: the app's island hangs from the notch's top edge, a caption under it. */
+  .demo {
+    position: relative;
+    min-height: 420px;
   }
-  .promise-grid {
-    display: grid;
-    gap: 36px;
+  .captions {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 84px;
+    height: 64px;
+    text-align: center;
+    pointer-events: none;
   }
-  @media (min-width: 720px) {
-    .promise-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .caption {
+    position: absolute;
+    inset: auto 0 0;
+    opacity: 0;
+    visibility: hidden;
   }
-  @media (min-width: 1040px) {
-    .promise-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  .promise h3 {
-    margin: 0 0 8px;
+  .caption h2 {
+    margin: 0 0 6px;
     font-size: 20px;
     font-weight: 600;
     letter-spacing: -0.03em;
+    color: var(--written);
   }
-  .promise p {
+  .caption p {
     margin: 0;
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--muted);
+    font-size: 14px;
+    color: var(--written-soft);
   }
 
-  /* ---------- Install ---------- */
-  .install-grid {
-    display: grid;
-    gap: 16px;
-    margin-top: 56px;
-  }
-  @media (min-width: 1000px) {
-    .install-grid {
-      grid-template-columns: 1.3fr 1.1fr 0.8fr;
-    }
-  }
-  .install-card {
+  .dots {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
     display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 24px;
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    background: rgba(255, 255, 255, 0.03);
+    align-items: center;
+    gap: 10px;
+    transform: translateX(-50%);
   }
-  .install-card h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+  .dots[hidden] {
+    display: none;
   }
-  .install-card p {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  .install-card strong {
-    color: #fff;
-    font-weight: 500;
-  }
-  .command {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 14px 14px 16px;
-    border-radius: 12px;
-    background: #0c0c0e;
-    border: 1px solid var(--line);
-  }
-  .command code {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-    line-height: 1.5;
-    /* Wrap at spaces; break inside a word only when it can't fit on its own. */
-    overflow-wrap: anywhere;
-    color: #e6e6e6;
-  }
-  .command button {
-    flex: none;
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    font: 500 12px var(--sans);
+  /* A dot, as in the app's setup and What's new: the current one grows into a bar. */
+  .dot {
+    --p: 0;
+    position: relative;
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: rgba(120, 90, 40, 0.25);
     cursor: pointer;
     transition:
-      color 0.2s,
+      width 0.35s cubic-bezier(0.3, 1.2, 0.5, 1),
       background-color 0.2s;
   }
-  .command button:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.06);
+  .dot::before {
+    /* A bigger target than the dot itself. */
+    content: '';
+    position: absolute;
+    inset: -12px -5px;
   }
-  .command.is-copied button {
-    color: var(--open);
+  .dot:hover {
+    background: rgba(120, 90, 40, 0.45);
   }
-  .install-link {
-    margin-top: auto;
-    font-size: 15px;
-    font-weight: 500;
-    text-decoration: none;
+  .dot.is-current {
+    width: 44px;
+  }
+  /* The bar fills with the time left on this part. */
+  .dot-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--p) * 100%);
+    border-radius: 5px;
+    background: var(--written);
+  }
+  .dot:not(.is-current) .dot-fill {
+    width: 0;
   }
 
-  /* ---------- Maker ---------- */
+  /* On the sea, under the island. */
   .maker {
-    border-top: 1px solid var(--line);
-  }
-  .maker-inner {
-    display: grid;
-    gap: 40px;
-    align-items: center;
-  }
-  @media (min-width: 900px) {
-    .maker-inner {
-      grid-template-columns: auto 1fr;
-      gap: 72px;
-    }
-  }
-  .maker-photo {
-    width: 160px;
-    height: 160px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
-    filter: grayscale(1);
-  }
-  .maker-name {
-    margin: 12px 0 0;
-    font-size: clamp(40px, 6vw, 72px);
-    font-weight: 600;
-    letter-spacing: -0.05em;
-    line-height: 1;
-  }
-  .maker-bio {
-    margin: 20px 0 0;
-    max-width: 560px;
-    font-size: 18px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  .channels {
     display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin: 32px 0 0;
+    align-items: center;
+    gap: 14px;
+    margin: auto 0 0;
+    padding: 24px var(--pad) max(64px, env(safe-area-inset-bottom));
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .maker img {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    filter: grayscale(1);
+    border: 2px solid rgba(255, 255, 255, 0.5);
+  }
+  .maker strong {
+    color: #fff;
+    font-weight: 600;
+  }
+  .maker ul {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 0 8px;
     padding: 0;
     list-style: none;
   }
-  .channels a {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 18px 12px 12px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    text-decoration: none;
-    transition:
-      background-color 0.2s,
-      border-color 0.2s;
-  }
-  .channels a:hover {
-    background: rgba(255, 255, 255, 0.05);
-    border-color: rgba(255, 255, 255, 0.24);
-  }
-  .channel-icon {
+  .maker a {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: #fff;
-    color: #000;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background-color 0.2s;
   }
-  .channel-icon :global(svg) {
-    width: 20px;
-    height: 20px;
+  .maker a:hover {
+    background: rgba(255, 255, 255, 0.24);
   }
-  .channel-text {
-    display: flex;
-    flex-direction: column;
-  }
-  .channel-name {
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .channel-handle {
-    font-size: 13px;
-    color: var(--muted);
+  .maker :global(svg) {
+    width: 17px;
+    height: 17px;
   }
 
-  /* ---------- Final call to action ---------- */
-  .join {
-    background: #fff;
-    color: #000;
-  }
-  .join-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 22px;
-    text-align: center;
-  }
-  .join-logo {
-    width: clamp(96px, 14vw, 150px);
-    height: auto;
-    /* The icon carries its own rounded shape, so the shadow follows its alpha. */
-    filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.25));
-  }
-  .join-title {
-    margin: 18px 0 0;
-    font-size: clamp(36px, 6vw, 72px);
-    font-weight: 600;
-    letter-spacing: -0.05em;
-    line-height: 1;
-  }
-  .join-sub {
-    margin: 0;
-    font-size: 17px;
-    color: rgba(0, 0, 0, 0.6);
-  }
-  .join-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px;
+  /* Narrow windows: the demo on top, the words under it, and the page scrolls. */
+  @media (max-width: 899px) {
+    .notch {
+      width: calc(100vw - 2 * var(--side, 14px));
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding: 0 24px;
+    }
+    .demo {
+      order: -1;
+      min-height: 380px;
+    }
+    .copy {
+      padding: 8px 0 40px;
+      align-items: center;
+      text-align: center;
+    }
+    .actions {
+      justify-self: center;
+    }
   }
 </style>

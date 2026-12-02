@@ -12,7 +12,7 @@ interface Props {
   href?: string;
   label?: string;
   command?: string;
-  tone?: 'dark' | 'light';
+  tone?: 'dark' | 'light' | 'sand';
   class?: string;
 }
 
@@ -131,6 +131,36 @@ const Tag = variant === 'copy' ? 'button' : 'a';
   .micro:focus-visible {
     padding: 0 22px;
     transform: scale(1.02);
+  }
+  /* Pressed into the sand: darker sand, shaded at the top edge and lit at the bottom, as a
+     dip in a beach is. It keeps its size on hover, so nothing around it moves. */
+  .micro--sand {
+    color: #7a5a28;
+    background: rgba(140, 105, 50, 0.13);
+    border: 0;
+    box-shadow:
+      inset 0 2px 4px rgba(100, 70, 25, 0.28),
+      inset 0 -1px 0 rgba(255, 250, 230, 0.55),
+      0 1px 0 rgba(255, 250, 230, 0.6);
+  }
+  .micro--sand:hover,
+  .micro--sand:focus-visible {
+    padding: 0 18px;
+    transform: none;
+    background: rgba(140, 105, 50, 0.2);
+  }
+  .micro--sand:active {
+    transform: none;
+    background: rgba(140, 105, 50, 0.26);
+  }
+  .micro--sand .micro-command {
+    color: #6e5021;
+  }
+  .micro--sand.micro--star .micro-face--two {
+    color: #b7791f;
+  }
+  .micro--sand.micro--copy .micro-face--two {
+    color: #2f7d4a;
   }
   .micro--dark:hover,
   .micro--dark:focus-visible {

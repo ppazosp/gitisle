@@ -1,188 +1,203 @@
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
+import { startShore } from './shore';
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
-ScrollTrigger.config({ ignoreMobileResize: true });
+gsap.registerPlugin(SplitText);
 
-const mm = gsap.matchMedia();
-const MOTION = '(prefers-reduced-motion: no-preference)';
+const root = document.documentElement;
+const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- Hero: the island story ---------- */
+/* ---------- The island: the notch and the shore around it ---------- */
 
-const SCREEN = { width: 1200, height: 740 };
-const NAV_SPACE = 72;
-// Caption block, the gap above it, and room below it.
-const CAPTION_SPACE = 120 + 28 + 56;
+const notch = document.querySelector<HTMLElement>('[data-notch]');
+const shoreCanvas = document.querySelector<HTMLCanvasElement>('[data-shore]');
+
+/** How wide the shore is against the share card's, from the sea left under the notch. */
+let ring = 1;
+
+// The notch takes most of the window, leaving the beach and the shore around it in view.
+const layout = () => {
+  const wide = window.innerWidth >= 900;
+  const side = wide ? Math.max(40, window.innerWidth * 0.08) : 14;
+  const height = wide ? Math.round(window.innerHeight * 0.72) : 0;
+  const below = wide ? window.innerHeight - height : 150;
+  ring = Math.min(1.4, Math.max(0.55, below / 200));
+  root.style.setProperty('--side', `${Math.round(side)}px`);
+  root.style.setProperty('--notch-h', wide ? `${height}px` : 'auto');
+  root.style.setProperty('--radius', `${Math.round(58 * ring)}px`);
+};
+layout();
+window.addEventListener('resize', layout);
+
+if (notch && shoreCanvas) {
+  startShore(
+    shoreCanvas,
+    () => ({ rect: notch.getBoundingClientRect(), radius: 58 * ring, ring }),
+    !still,
+  );
+}
+
+/* ---------- Intro ---------- */
+
+if (!still) {
+  SplitText.create('#hero-title', {
+    type: 'words,lines',
+    mask: 'lines',
+    autoSplit: true,
+    onSplit: (self) => {
+      gsap.set(self.masks, { paddingBottom: '0.12em', marginBottom: '-0.12em' });
+      gsap.set('#hero-title', { visibility: 'visible' });
+      return gsap.from(self.words, { yPercent: 115, duration: 1.1, ease: 'expo.out', stagger: 0.06, delay: 0.1 });
+    },
+  });
+  gsap.fromTo(
+    '[data-intro]',
+    { y: 22, autoAlpha: 0 },
+    {
+      y: 0,
+      autoAlpha: 1,
+      duration: 0.9,
+      ease: 'power3.out',
+      stagger: 0.08,
+      delay: 0.4,
+      onComplete: () => root.classList.add('intro-done'),
+    },
+  );
+} else {
+  root.classList.add('intro-done');
+}
+
+/* ---------- The app, on a loop ---------- */
 
 type Size = { w: number; h: number };
-/** One capture of the island. Captures in a row with the same caption play under it. */
-type State = { id: string; w: number; h: number; r: number; caption: string };
+/** One shape of the island; captures in a row with the same caption play under it. */
+type State = { id: string; w: number; h: number; r: number; caption?: string; hold: number };
 
-const hero = document.querySelector<HTMLElement>('.hero');
-const stage = hero?.querySelector<HTMLElement>('[data-stage]');
-const frame = hero?.querySelector<HTMLElement>('[data-screen-frame]');
-const island = hero?.querySelector<HTMLElement>('[data-island]');
+const demo = document.querySelector<HTMLElement>('[data-demo]');
+const island = demo?.querySelector<HTMLElement>('[data-island]');
 
-if (hero && stage && frame && island) {
+if (demo && island) {
   const sizes = JSON.parse(island.dataset.sizes ?? '{}') as Record<string, Size>;
-  // At rest the island is the notch itself; every other state is a real capture of the app.
-  // One PR's life comes first: its announcements, then the live bar once it's merging.
-  const banner = (id: string, caption: string): State => ({ id, ...sizes.banner, r: 24, caption });
+  const idle: State = { id: 'idle', w: 185, h: 32, r: 10, hold: 1 };
+  const banner = (id: string, caption: string): State => ({ id, ...sizes.banner, r: 24, caption, hold: 1.3 });
+  const big = (id: string): State => ({ id, ...sizes[id], r: 32, caption: id, hold: 2.6 });
+  // A PR's life in banners and the live bar, the expanded views, then a PR's page and what
+  // it does; and back to the notch.
   const states: State[] = [
-    { id: 'idle', w: 185, h: 32, r: 10, caption: 'idle' },
+    idle,
     banner('story-draft', 'banner'),
-    banner('story-readyForReview', 'banner'),
     banner('story-failed', 'banner'),
     banner('story-ready', 'banner'),
-    banner('story-queued', 'live'),
-    { id: 'live', ...sizes.live, r: 12, caption: 'live' },
+    { id: 'live', ...sizes.live, r: 12, caption: 'live', hold: 1.8 },
     banner('story-merged', 'live'),
-    { id: 'list', ...sizes.list, r: 32, caption: 'list' },
-    { id: 'board', ...sizes.board, r: 32, caption: 'board' },
+    big('list'),
+    big('board'),
+    big('page'),
+    big('merge'),
+    big('checks'),
+    big('diff'),
+    big('share'),
   ];
   const image = (id: string) => island.querySelector<HTMLImageElement>(`img[data-state="${id}"]`);
-  const caption = (id: string) => hero.querySelector<HTMLElement>(`[data-step="${id}"]`);
+  const caption = (id?: string) => (id ? demo.querySelector<HTMLElement>(`[data-step="${id}"]`) : null);
 
-  const pad = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pad')) || 20;
-  const roomHeight = () => window.innerHeight - NAV_SPACE - CAPTION_SPACE;
-  // Wide viewports show the whole 1200 × 740 screen, scaled to fit beside the captions.
-  const fitScreen = () => {
-    const byWidth = (window.innerWidth - pad() * 2) / SCREEN.width;
-    return Math.max(0.24, Math.min(1, byWidth, roomHeight() / SCREEN.height));
-  };
-  // Narrow viewports zoom onto the island and follow it, so each state stays readable.
-  const zoomFor = (state: State) => Math.min(1, (window.innerWidth - pad() * 2) / (state.w + 56));
-
-  const fit = (zoom: boolean, state: State) => {
-    frame.classList.toggle('is-zoom', zoom);
-    frame.style.setProperty('--frame-h', `${Math.round(roomHeight())}px`);
-    frame.style.setProperty('--s', String(zoom ? zoomFor(state) : fitScreen()));
-  };
-
-  const setState = (state: State) => {
-    gsap.set(island, { width: state.w, height: state.h, '--r': `${state.r}px`, '--ear': state.id === 'idle' ? 0 : 1 });
+  // As large as its column allows above the caption, never larger than the app draws it.
+  const fit = (state: State) =>
+    Math.max(
+      0.25,
+      // Room below for the caption and the carousel's buttons.
+      Math.min(1, (demo.clientWidth - 16) / state.w, (demo.clientHeight - 176) / state.h),
+    );
+  const shapeOf = (state: State) => ({
+    width: state.w,
+    height: state.h,
+    '--r': `${state.r}px`,
+    '--ear': state.id === 'idle' ? 0 : 1,
+    '--s': fit(state),
+  });
+  const show = (state: State) => {
+    gsap.set(island, shapeOf(state));
     island.querySelectorAll<HTMLImageElement>('img[data-state]').forEach((img) => {
       gsap.set(img, { opacity: img.dataset.state === state.id ? 1 : 0 });
     });
   };
 
-  mm.add({ motion: MOTION, zoom: '(max-width: 759px)' }, (ctx) => {
-    const { motion, zoom } = ctx.conditions as Record<string, boolean>;
-    if (!motion) return;
-    hero.classList.remove('is-static');
-    setState(states[0]);
-    fit(zoom, states[0]);
-    const refit = () => fit(zoom, states[0]);
-    ScrollTrigger.addEventListener('refreshInit', refit);
-    const peek = () => parseFloat(getComputedStyle(hero).getPropertyValue('--peek')) || 150;
-    const startY = () => hero.clientHeight - peek();
-    gsap.set(stage, { y: startY });
+  const carousel = demo.querySelector<HTMLElement>('[data-carousel]');
 
-    // Intro: the headline rises word by word, then the rest, then the screen lifts into view.
-    // These start hidden by CSS before first paint, so they appear only through this intro.
-    const introDone = () => document.documentElement.classList.add('intro-done');
-    SplitText.create('#hero-title', {
-      type: 'words,lines',
-      mask: 'lines',
-      autoSplit: true,
-      onSplit: (self) => {
-        gsap.set(self.masks, { paddingBottom: '0.12em', marginBottom: '-0.12em' });
-        gsap.set('#hero-title', { visibility: 'visible' });
-        return gsap.from(self.words, { yPercent: 115, duration: 1.1, ease: 'expo.out', stagger: 0.06, delay: 0.1 });
-      },
-    });
-    gsap.fromTo(
-      '[data-intro]',
-      { y: 22, autoAlpha: 0 },
-      { y: 0, autoAlpha: 1, duration: 0.9, ease: 'power3.out', stagger: 0.08, delay: 0.4 },
-    );
-    gsap.fromTo(
-      frame,
-      { y: 180, rotateX: 16, autoAlpha: 0, transformPerspective: 1400 },
-      { y: 0, rotateX: 0, autoAlpha: 1, duration: 1.5, ease: 'expo.out', delay: 0.5, onComplete: introDone },
-    );
-
-    const STEP = 1.2;
-    // A capture that continues the caption before it holds for less.
-    const FOLLOW = 0.75;
-    const continues = (i: number) => i > 0 && states[i - 1].caption === states[i].caption;
-    const lengthOf = (i: number) => (continues(i) ? FOLLOW : STEP);
-    const totalSteps = states.reduce((sum, _, i) => sum + lengthOf(i), 0) / STEP;
-    const scrollLength = () => window.innerHeight * (1.2 + totalSteps * 0.85);
-    const tl = gsap.timeline({
-      defaults: { ease: 'none' },
-      scrollTrigger: {
-        trigger: hero,
-        start: 'top top',
-        end: () => '+=' + scrollLength(),
-        pin: true,
-        scrub: 0.6,
-        anticipatePin: 1,
-        invalidateOnRefresh: true,
-      },
-    });
-
-    tl.to('.hero-copy', { y: -90, autoAlpha: 0, duration: 0.6 }, 0)
-      .to('.hero-glow', { autoAlpha: 0, duration: 0.6 }, 0)
-      .fromTo(stage, { y: startY }, { y: NAV_SPACE, duration: 1, ease: 'power2.inOut', immediateRender: false }, 0);
-
-    let at = 1;
-    let captionAt = at;
-    states.forEach((state, i) => {
-      const length = lengthOf(i);
+  if (still) {
+    // Without motion, the island shows the board, the view with the most in it.
+    const board = states.find((state) => state.id === 'board') ?? idle;
+    show(board);
+    const text = caption(board.caption);
+    if (text) gsap.set(text, { autoAlpha: 1 });
+  } else {
+    show(idle);
+    const MORPH = 0.6;
+    const tl = gsap.timeline({ repeat: -1, delay: 1.6, defaults: { ease: 'power2.inOut' } });
+    // Where each part starts, for the carousel: a moment before its first capture opens.
+    const starts: number[] = [];
+    let at = 0;
+    let shown: HTMLElement | null = null;
+    [...states, idle].forEach((state, i, all) => {
       if (i > 0) {
-        const previous = states[i - 1];
-        const morphAt = at - 0.35;
-        // The shape grows or shrinks; the new capture fades in as the old one leaves.
-        tl.to(
-          island,
-          { width: state.w, height: state.h, '--r': `${state.r}px`, '--ear': 1, duration: 0.5, ease: 'power2.inOut' },
-          morphAt,
-        );
-        // On a phone the camera pulls back as the island grows.
-        if (zoom) tl.to(frame, { '--s': () => zoomFor(state), duration: 0.5, ease: 'power2.inOut' }, morphAt);
+        const previous = all[i - 1];
+        // The shape grows or shrinks and rescales to fit; the new capture fades in as the old
+        // one leaves.
+        tl.to(island, { ...shapeOf(state), '--s': () => fit(state), duration: MORPH }, at);
         const out = image(previous.id);
-        if (out) tl.to(out, { opacity: 0, duration: 0.2 }, morphAt);
+        if (out) tl.to(out, { opacity: 0, duration: 0.25 }, at);
         const into = image(state.id);
-        if (into) tl.fromTo(into, { opacity: 0 }, { opacity: 1, duration: 0.3 }, morphAt + 0.12);
+        if (into) tl.fromTo(into, { opacity: 0 }, { opacity: 1, duration: 0.35 }, at + 0.18);
+        // A caption changes only when the part of the story does.
+        const text = caption(state.caption);
+        if (text !== shown) {
+          if (shown) tl.to(shown, { autoAlpha: 0, y: -8, duration: 0.25 }, at);
+          if (text) {
+            tl.fromTo(text, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.35 }, at + 0.3);
+            starts.push(at);
+          }
+          shown = text;
+        }
+        at += MORPH;
       }
-      if (!continues(i)) captionAt = at;
-      at += length;
-      // A caption shows from its first capture until its last one ends.
-      const last = i === states.length - 1 || states[i + 1].caption !== state.caption;
-      const text = caption(state.caption);
-      if (!last || !text) return;
-      tl.fromTo(text, { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.3, ease: 'power2.out' }, captionAt);
-      if (i < states.length - 1) tl.to(text, { autoAlpha: 0, y: -12, duration: 0.25 }, at - 0.4);
+      at += state.hold;
     });
-    tl.to({}, { duration: 0.5 });
 
-    // "Features" jumps to the start of the story rather than the very top.
-    const featuresLink = document.querySelector<HTMLAnchorElement>('a[href="#features"]');
-    const toStory = (event: Event) => {
-      event.preventDefault();
-      const trigger = tl.scrollTrigger;
-      if (!trigger) return;
-      const target = trigger.start + (trigger.end - trigger.start) * (1 / tl.duration());
-      window.scrollTo({ top: target, behavior: 'smooth' });
+    // The dots: the current part's dot is a bar that fills until the next part; a dot jumps
+    // to its part, landing just before it opens, and the loop plays on from there.
+    const current = () => {
+      const time = tl.time();
+      let index = 0;
+      starts.forEach((start, i) => {
+        if (time >= start) index = i;
+      });
+      return index;
     };
-    featuresLink?.addEventListener('click', toStory);
-    return () => {
-      featuresLink?.removeEventListener('click', toStory);
-      ScrollTrigger.removeEventListener('refreshInit', refit);
-    };
-  });
-
-  // Without motion, show the expanded island and every caption at once.
-  mm.add('(prefers-reduced-motion: reduce)', () => {
-    hero.classList.add('is-static');
-    const expanded = states.find((state) => state.id === 'list') ?? states[0];
-    setState(expanded);
-    fit(window.innerWidth < 760, expanded);
-    gsap.set(stage, { clearProps: 'transform' });
-    hero.querySelectorAll<HTMLElement>('.caption').forEach((el) => gsap.set(el, { autoAlpha: 1 }));
-  });
+    const dots = [...(carousel?.querySelectorAll<HTMLButtonElement>('[data-dot]') ?? [])];
+    if (carousel && dots.length === starts.length) {
+      carousel.hidden = false;
+      dots.forEach((dot, index) =>
+        dot.addEventListener('click', () => tl.play(Math.max(0, starts[index] - 0.01), false)),
+      );
+      let last = -1;
+      tl.eventCallback('onUpdate', () => {
+        const index = current();
+        const end = starts[index + 1] ?? tl.duration();
+        const progress = Math.min(1, Math.max(0, (tl.time() - starts[index]) / (end - starts[index])));
+        if (index !== last) {
+          dots.forEach((dot, i) => {
+            dot.classList.toggle('is-current', i === index);
+            dot.setAttribute('aria-current', i === index ? 'true' : 'false');
+          });
+          last = index;
+        }
+        dots[index].style.setProperty('--p', progress.toFixed(3));
+      });
+    }
+    // Rescale when the window changes; stop when nobody's looking.
+    window.addEventListener('resize', () => tl.invalidate());
+    document.addEventListener('visibilitychange', () => (document.hidden ? tl.pause() : tl.resume()));
+  }
 }
 
 /* ---------- Copy buttons ---------- */
@@ -241,16 +256,5 @@ document.querySelectorAll<HTMLElement>('[data-copy]').forEach((block) => {
     } else {
       button.textContent = 'Select and copy';
     }
-  });
-});
-
-/* ---------- Section reveals ---------- */
-
-mm.add(MOTION, () => {
-  gsap.set('.reveal', { y: 32, autoAlpha: 0 });
-  ScrollTrigger.batch('.reveal', {
-    start: 'top 88%',
-    once: true,
-    onEnter: (els) => gsap.to(els, { y: 0, autoAlpha: 1, duration: 0.9, ease: 'power3.out', stagger: 0.08 }),
   });
 });
