@@ -100,49 +100,11 @@ export function startShore(
     context.closePath();
   };
 
-  /**
-   * The open sea isn't flat: rows of wave crests, broken into short runs, roll across it and
-   * drift, lighter on top and a shade darker in the troughs behind them.
-   */
-  const swells = (time: number) => {
-    const spacing = 58;
-    context.lineCap = 'round';
-    for (let row = -1; row <= height / spacing + 1; row++) {
-      const base = row * spacing + (row % 2) * 14;
-      const crest = (x: number) =>
-        base +
-        9 * Math.sin(x / 150 + row * 1.3 + time * 0.45) +
-        4 * Math.sin(x / 61 - row * 0.7 + time * 0.8);
-      // Crests come and go along the row, so the sea reads as waves, not stripes.
-      const showing = (x: number) => Math.sin(x / 230 + row * 2.1 + time * 0.18) > 0.15;
-      for (const [offset, color, line] of [
-        [7, 'rgba(10, 40, 90, 0.16)', 6],
-        [0, 'rgba(255, 255, 255, 0.11)', 2.5],
-      ] as const) {
-        context.strokeStyle = color;
-        context.lineWidth = line;
-        context.beginPath();
-        let drawing = false;
-        for (let x = -20; x <= width + 20; x += 8) {
-          if (showing(x)) {
-            if (drawing) context.lineTo(x, crest(x) + offset);
-            else context.moveTo(x, crest(x) + offset);
-            drawing = true;
-          } else {
-            drawing = false;
-          }
-        }
-        context.stroke();
-      }
-    }
-  };
-
   const draw = (time: number) => {
     if (!width || !height) return;
     context.clearRect(0, 0, width, height);
     context.fillStyle = SEA;
     context.fillRect(0, 0, width, height);
-    swells(time);
     const notch = shape();
     if (!notch || notch.ring <= 0.01) return;
     const { rect, radius, ring } = notch;

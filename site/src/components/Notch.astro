@@ -1,7 +1,7 @@
 ---
-// The page's own notch, fixed at the top of the window. As the story scrolls, it opens into
-// GitIsle's island and morphs between real captures of the app (src/assets/island), driven
-// by scripts/landing.ts. Sizes are in points; --s scales the island to fit the window.
+// GitIsle's island, hanging from the top of the page's notch. It plays on a loop, opening
+// from the notch and morphing between real captures of the app (src/assets/island), driven
+// by scripts/landing.ts. Sizes are in points; --s scales it to fit its column.
 import diff from '../assets/new/diff.png';
 import board from '../assets/island/board.png';
 import checks from '../assets/island/checks.png';
@@ -60,15 +60,15 @@ const states = [
 </div>
 
 <style>
-  /* Hangs from the top of the window, centred, over the sea and under the page's content.
-     GSAP animates its width, height, radius and scale: the hero's black, the notch, the
-     island. */
+  /* Hangs from the top edge of its column, centred. GSAP animates its width, height, radius
+     and scale; at rest it's exactly the notch. A faint edge sets it apart from the black
+     around it, so it reads as the app's island opening. */
   .island {
     --r: 10px;
     --ear: 0;
     --s: 1;
-    position: fixed;
-    z-index: 2;
+    position: absolute;
+    z-index: 1;
     top: 0;
     left: 50%;
     width: 185px;
@@ -83,6 +83,11 @@ const states = [
     overflow: hidden;
     background: #000;
     border-radius: 0 0 var(--r) var(--r);
+    box-shadow:
+      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+      inset 1px 0 0 rgba(255, 255, 255, 0.06),
+      inset -1px 0 0 rgba(255, 255, 255, 0.06),
+      0 24px 60px rgba(0, 0, 0, 0.6);
   }
   .island-body img {
     position: absolute;

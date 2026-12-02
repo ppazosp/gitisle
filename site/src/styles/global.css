@@ -62,8 +62,7 @@ svg {
    reduced motion they show normally. */
 @media (prefers-reduced-motion: no-preference) {
   .js:not(.intro-done) [data-intro],
-  .js:not(.intro-done) #hero-title,
-  .js:not(.intro-done) [data-screen-frame] {
+  .js:not(.intro-done) #hero-title {
     visibility: hidden;
   }
 }
