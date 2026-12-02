@@ -34,6 +34,9 @@ struct AppSettings: Codable, Equatable {
   ]
   /// First-run setup has been finished or skipped.
   var onboardingCompleted = false
+  /// The last version whose "What's new" was shown, or set up fresh; nil in settings saved
+  /// before there were notes, so those who update see them once.
+  var lastSeenVersion: String?
 
   init() {}
 
@@ -63,6 +66,7 @@ struct AppSettings: Codable, Equatable {
     offeredKinds = offered.union(defaults.offeredKinds)
     // Settings saved before onboarding existed belong to someone already set up.
     onboardingCompleted = value(.onboardingCompleted, true)
+    lastSeenVersion = value(.lastSeenVersion, defaults.lastSeenVersion)
   }
 
   static func load(from url: URL) -> AppSettings {

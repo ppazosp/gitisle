@@ -1041,6 +1041,12 @@ private struct CheckRow: View {
           .transition(.opacity)
       }
     }
+    .onAppear {
+      if opensLog, store.previewLog == check.shortTitle {
+        store.loadJobLog(check, in: pr.repository)
+        expanded = true
+      }
+    }
   }
 
   private var row: some View {

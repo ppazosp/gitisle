@@ -25,6 +25,8 @@ cp THIRD_PARTY_NOTICES.md "$bundle/Contents/Resources/ThirdPartyNotices.md"
 # The share card signs itself with the transparent logo.
 cp assets/logo.png "$bundle/Contents/Resources/Logo.png"
 cp LICENSE "$bundle/Contents/Resources/LICENSE"
+# "What's new" pictures, one per new feature.
+cp assets/whats-new/*.png "$bundle/Contents/Resources/"
 codesign --force --deep --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"
 if [ -e dist/GitIsle.app ]; then
