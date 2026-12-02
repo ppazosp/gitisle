@@ -996,6 +996,61 @@ private struct BoardColumnHeader: View {
   }
 }
 
+/// A board card's face: repository, number, title and state, with what goes at its bottom
+/// right. The board's cards and the share card both draw it.
+struct PRCardFace<Trailing: View>: View {
+  let pr: PullRequest
+  /// On a folded pile: the PRs it holds, counted in place of "on #436".
+  var pile: [PullRequest]?
+  /// The pointer is on the number, which then reads as a link.
+  var numberLink = false
+  var stackLink: PRStacks.Link?
+  var hovered = false
+  /// The owner's picture, for a renderer that can't wait for it to load.
+  var avatar: NSImage?
+  @ViewBuilder let trailing: Trailing
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      // Its text shares one baseline; the picture centres on the letters.
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        Group {
+          if let avatar {
+            Image(nsImage: avatar).resizable().interpolation(.high).frame(width: 14, height: 14)
+              .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+          } else {
+            RepoAvatar(url: pr.ownerAvatar, size: 14)
+          }
+        }
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.8 }
+        Text(verbatim: pr.repository.split(separator: "/").last.map(String.init) ?? "")
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        if let pile {
+          StackCount(pile: pile)
+        }
+        PRNumber(number: pr.number, link: numberLink)
+        if pile == nil { StackLabel(link: stackLink) }
+      }
+      .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
+      Text(pr.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 6) {
+        Text(pr.stateLabel.text).foregroundStyle(pr.stateLabel.color).lineLimit(1)
+        Spacer(minLength: 4)
+        trailing
+      }
+      .font(.system(size: 11.5, weight: .medium))
+    }
+    .padding(10)
+    .background(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .fill(.white.opacity(hovered ? 0.085 : 0.045))
+    )
+  }
+}
+
 private struct PRCard: View {
   let pr: PullRequest
   /// On a folded pile: the PRs it holds, counted in place of "on #436".
@@ -1019,37 +1074,13 @@ private struct PRCard: View {
         open(pr)
       }
     } label: {
-      VStack(alignment: .leading, spacing: 7) {
-        // Its text shares one baseline; the picture centres on the letters.
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          RepoAvatar(url: pr.ownerAvatar, size: 14)
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.8 }
-          Text(verbatim: pr.repository.split(separator: "/").last.map(String.init) ?? "")
-            .lineLimit(1)
-          Spacer(minLength: 4)
-          if let pile {
-            StackCount(pile: pile)
-          }
-          PRNumber(number: pr.number, link: numberHovered)
-          if pile == nil { StackLabel(link: stacks[pr.id]) }
-        }
-        .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
-        Text(pr.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        HStack(spacing: 6) {
-          Text(pr.stateLabel.text).foregroundStyle(pr.stateLabel.color).lineLimit(1)
-          Spacer(minLength: 4)
-          if pr.state == "OPEN" { PreviewChip(pr: pr) }
-          if pr.state == "OPEN" { CheckBadge(pr: pr) }
-        }
-        .font(.system(size: 11.5, weight: .medium))
+      PRCardFace(
+        pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id],
+        hovered: hovered
+      ) {
+        if pr.state == "OPEN" { PreviewChip(pr: pr) }
+        if pr.state == "OPEN" { CheckBadge(pr: pr) }
       }
-      .padding(10)
-      .background(
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .fill(.white.opacity(hovered ? 0.085 : 0.045))
-      )
       .contentShape(Rectangle())
     }
     .buttonStyle(PressableStyle())

@@ -154,90 +154,51 @@ struct StackShareCard: View {
   }
 
   /// The most PRs a card lists; past that, the last tile says how many more.
-  static let maxTiles = 24
+  static let maxTiles = 20
 
-  /// How tiles lay out for a number of PRs: fewer PRs get bigger tiles that also carry the
-  /// title, more get smaller ones with the number and lines only.
-  struct TileStyle {
-    let columns: Int
-    /// Title lines a tile shows; none in the compact styles.
-    let titleLines: Int
-    let numberSize: CGFloat
-    let titleSize: CGFloat
-    let linesSize: CGFloat
-
-    static func forCount(_ count: Int) -> TileStyle {
-      switch count {
-      case ...1: TileStyle(columns: 1, titleLines: 2, numberSize: 54, titleSize: 44, linesSize: 34)
-      case 2: TileStyle(columns: 2, titleLines: 3, numberSize: 44, titleSize: 30, linesSize: 28)
-      case 3...4: TileStyle(columns: 2, titleLines: 1, numberSize: 34, titleSize: 24, linesSize: 24)
-      case 5...9: TileStyle(columns: 3, titleLines: 0, numberSize: 32, titleSize: 0, linesSize: 23)
-      case 10...15:
-        TileStyle(columns: 3, titleLines: 0, numberSize: 26, titleSize: 0, linesSize: 21)
-      default: TileStyle(columns: 4, titleLines: 0, numberSize: 22, titleSize: 0, linesSize: 17)
-      }
+  /// Columns for a number of PRs: few get big cards, many get a denser grid.
+  static func columns(_ count: Int) -> Int {
+    switch count {
+    case ...1: 1
+    case 2...4: 2
+    case 5...9: 3
+    case 10...16: 4
+    default: 5
     }
   }
 
-  /// The PRs as tiles, sized by how many there are, up to `maxTiles`.
+  /// The PRs as the board's own cards, with their lines at the bottom right, scaled up to
+  /// fill the notch: as big as their share of it allows.
   private var grid: some View {
     let overflow = pullRequests.count > Self.maxTiles
     let shown = Array(pullRequests.prefix(overflow ? Self.maxTiles - 1 : Self.maxTiles))
     let cells = shown.count + (overflow ? 1 : 0)
-    let style = TileStyle.forCount(cells)
-    let rows = max(1, Int((Double(cells) / Double(style.columns)).rounded(.up)))
-    let gap: CGFloat = style.columns >= 4 ? 10 : 14
+    let columns = Self.columns(cells)
+    let rows = max(1, Int((Double(cells) / Double(columns)).rounded(.up)))
+    let gap: CGFloat = columns >= 4 ? 12 : 16
+    let width = (Self.notch.width - 96 - gap * CGFloat(columns - 1)) / CGFloat(columns)
     let height = (Self.listHeight - gap * CGFloat(rows - 1)) / CGFloat(rows)
+    // The board's card is about 240 wide and 86 tall; scale it to the cell, keeping its shape.
+    let scale = min(width / 240, height / 86, 3)
     return LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: gap + 8), count: style.columns),
+      columns: Array(repeating: GridItem(.fixed(width), spacing: gap), count: columns),
       alignment: .leading, spacing: gap
     ) {
       ForEach(shown, id: \.id) { pr in
-        tile(pr, style: style).frame(height: height)
+        PRCardFace(pr: pr, avatar: ownerImages[pr.repository]) {
+          lines(pr, size: 11.5)
+        }
+        .frame(width: width / scale, alignment: .topLeading)
+        .scaleEffect(scale, anchor: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
       }
       if overflow {
         Text("+\(pullRequests.count - shown.count) more")
-          .font(.system(size: style.numberSize * 0.8, weight: .semibold))
+          .font(.system(size: 13 * scale, weight: .semibold))
           .foregroundStyle(.white.opacity(0.55))
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .frame(height: height)
+          .frame(width: width, height: height)
       }
     }
-  }
-
-  @ViewBuilder private func tile(_ pr: PullRequest, style: TileStyle) -> some View {
-    let shape = RoundedRectangle(cornerRadius: style.columns >= 4 ? 12 : 18, style: .continuous)
-    Group {
-      if style.titleLines > 0 {
-        // Number and lines on top, the title under them.
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(spacing: 12) {
-            GlyphView(glyph: .merge, size: style.numberSize * 0.72)
-              .foregroundStyle(Palette.merged)
-            Text(verbatim: "#\(pr.number)").font(.system(size: style.numberSize, weight: .bold))
-              .monospacedDigit().fixedSize()
-            Spacer(minLength: 8)
-            lines(pr, size: style.linesSize)
-          }
-          Text(pr.title).font(.system(size: style.titleSize, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.88)).lineLimit(style.titleLines)
-            .multilineTextAlignment(.leading)
-          Spacer(minLength: 0)
-        }
-        .padding(style.columns == 1 ? 34 : 24)
-      } else {
-        HStack(spacing: style.numberSize * 0.4) {
-          GlyphView(glyph: .merge, size: style.numberSize * 0.8).foregroundStyle(Palette.merged)
-          Text(verbatim: "#\(pr.number)").font(.system(size: style.numberSize, weight: .semibold))
-            .monospacedDigit().fixedSize()
-          Spacer(minLength: 4)
-          lines(pr, size: style.linesSize)
-        }
-        .padding(.horizontal, style.columns >= 4 ? 12 : 16)
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .background(shape.fill(.white.opacity(0.05)))
   }
 
   /// Each PR down a line of merge marks, oldest at the top, with when it merged.
@@ -289,9 +250,7 @@ struct StackShareCard: View {
           Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
         }
       }
-      .font(.system(size: size, weight: .medium)).monospacedDigit()
-      // Large counts shrink to fit their tile rather than spill into the next.
-      .lineLimit(1).minimumScaleFactor(0.55)
+      .font(.system(size: size, weight: .medium)).monospacedDigit().fixedSize()
     }
   }
 
