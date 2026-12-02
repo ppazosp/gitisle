@@ -41,7 +41,7 @@ struct PRDetailsView: View {
                 FilesColumn(store: store, pr: pr, details: details)
                   .frame(width: proxy.size.width * 0.57)
                 Rectangle().fill(Palette.hairline).frame(width: 1)
-                ChecksColumn(details: details)
+                ChecksColumn(store: store, pr: pr, details: details)
               }
             }
             .transition(.opacity)
@@ -91,10 +91,10 @@ struct PRDetailsView: View {
           // Each branch shortens on its own, sharing the room, so the arrow always shows.
           HStack(spacing: 5) {
             GlyphView(glyph: .branch, size: 13)
-            BranchChip(name: head)
+            BranchChip(store: store, name: head)
             Image(systemName: "arrow.right").font(.system(size: 9.5, weight: .bold))
               .foregroundStyle(.white.opacity(0.35))
-            BranchChip(name: base)
+            BranchChip(store: store, name: base)
           }
           .hint("\(head) into \(base)")
         }
@@ -124,13 +124,100 @@ struct PRDetailsView: View {
   }
 }
 
-/// A branch name, monospaced and shortened in the middle when the line is tight.
+/// A branch name, monospaced and shortened in the middle when the line is tight. A click
+/// copies it.
 private struct BranchChip: View {
+  let store: IslandStore
   let name: String
+  @State private var hovered = false
+  @State private var copied = false
+  @State private var resetTask: Task<Void, Never>?
 
   var body: some View {
-    Text(verbatim: name).font(.system(size: 12, design: .monospaced)).lineLimit(1)
-      .truncationMode(.middle)
+    Button {
+      store.copyBranch(name)
+      withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) { copied = true }
+      resetTask?.cancel()
+      resetTask = Task {
+        do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
+        withAnimation(.easeOut(duration: 0.25)) { copied = false }
+      }
+    } label: {
+      // The name keeps its room while "Copied" shows over it, so the line doesn't jump.
+      Text(verbatim: name).font(.system(size: 12, design: .monospaced)).lineLimit(1)
+        .truncationMode(.middle)
+        .foregroundStyle(.white.opacity(hovered ? 0.9 : 0.5))
+        .opacity(copied ? 0 : 1)
+        .overlay {
+          if copied {
+            HStack(spacing: 3) {
+              Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+              Text("Copied").font(.system(size: 12, weight: .medium)).fixedSize()
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
+          }
+        }
+        .padding(.horizontal, 4).padding(.vertical, 1)
+        .background(
+          RoundedRectangle(cornerRadius: 4).fill(
+            .white.opacity(hovered && !copied ? 0.08 : 0))
+        )
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .smoothHover($hovered)
+    .hint("Copy branch")
+    .accessibilityLabel("Copy branch \(name)")
+  }
+}
+
+/// A PR's failed checks: their count, and when any is a GitHub Actions job, a re-run in the
+/// same red pill, so the action sits on the failures it fixes. Other apps' checks can only be
+/// run again by the app that reported them, so then it's the count alone.
+struct RerunFailedButton: View {
+  let store: IslandStore
+  let pr: PullRequest
+  let checks: [Check]
+  @State private var hovered = false
+
+  var body: some View {
+    let failed = checks.count { $0.outcome == .failed }
+    if failed > 0 {
+      let count = HStack(spacing: 4) {
+        GlyphView(glyph: .failFill, size: 13)
+        Text("\(failed)").monospacedDigit()
+      }
+      if Check.failedRunIDs(checks).isEmpty {
+        count.foregroundStyle(Palette.failed)
+          .hint("\(failed) failed")
+      } else {
+        let busy = store.rerunningChecks.contains(pr.id)
+        Button {
+          store.rerunFailedChecks(pr, checks: checks)
+        } label: {
+          HStack(spacing: 5) {
+            count
+            Rectangle().fill(Palette.failed.opacity(0.35)).frame(width: 1, height: 12)
+            if busy {
+              ProgressView().controlSize(.mini)
+            } else {
+              Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .bold))
+            }
+          }
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(Palette.failed)
+          .padding(.horizontal, 7).padding(.vertical, 3)
+          .background(Capsule().fill(Palette.failed.opacity(hovered ? 0.24 : 0.14)))
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .smoothHover($hovered)
+        .hint("Re-run failed jobs")
+        .accessibilityLabel("\(failed) failed. Re-run the failed GitHub Actions jobs")
+      }
+    }
   }
 }
 
@@ -444,6 +531,8 @@ extension PullRequestDetails.FileChange {
 }
 
 private struct ChecksColumn: View {
+  let store: IslandStore
+  let pr: PullRequest
   let details: PullRequestDetails
 
   var body: some View {
@@ -451,15 +540,14 @@ private struct ChecksColumn: View {
     Column {
       ColumnHeader(systemImage: "checkmark.circle", title: "Checks") {
         HStack(spacing: 8) {
-          count(checks, .failed) {
-            GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
-          }
+          RerunFailedButton(store: store, pr: pr, checks: checks)
           count(checks, .running) { RunningRing(size: 11) }
           count(checks, .passed) {
             GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
           }
         }
         .monospacedDigit()
+        .fixedSize()
       }
     } rows: {
       if checks.isEmpty {

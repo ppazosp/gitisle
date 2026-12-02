@@ -8,7 +8,8 @@ quick to build and check locally.
 - For a bug, open an issue with the steps to reproduce it and your macOS
   version. Screenshots of the island help a lot.
 - For a feature, open an issue first so we can agree on the behavior before
-  you write code. GitIsle aims to stay small, calm, and read-only on GitHub.
+  you write code. GitIsle aims to stay small and calm, and to change nothing on
+  GitHub unless the user clicks to.
 - Small fixes, such as typos or obvious bugs, can go straight to a pull
   request.
 
@@ -68,8 +69,9 @@ bash scripts/build-app.sh
 - Add or update tests in `Tests/IslandCoreTests` for behavior in `IslandCore`,
   such as grouping, filtering, decoding, or change detection.
 - Include a before and after screenshot for visual changes.
-- Keep GitHub access read-only. GitIsle never merges, reviews, comments, or
-  marks notifications as read.
+- GitIsle writes to GitHub only when the user clicks an action, such as
+  re-running failed checks. It never acts on its own, and never reviews,
+  comments, or marks notifications as read.
 - Don't add telemetry or network calls beyond GitHub through `gh` and GitHub's
   avatar host.
 

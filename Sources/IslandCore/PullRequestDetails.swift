@@ -86,7 +86,9 @@ public struct PullRequestDetails: Equatable, Sendable {
     headRefName: String = "", createdAt: Date? = nil, additions: Int = 0, deletions: Int = 0,
     changedFiles: Int = 0, files: [FileChange] = [], commitCount: Int = 0,
     requestedReviewers: [Reviewer] = [], reviews: [Review] = [], commentCount: Int = 0,
-    checks: [Check] = [], previews: [PreviewDeploy] = [], fetchedAt: Date = Date()
+    checks: [Check] = [],
+    previews: [PreviewDeploy] = [],
+    fetchedAt: Date = Date()
   ) {
     self.previews = previews
     self.id = id
@@ -186,6 +188,9 @@ public struct Check: Equatable, Sendable, Identifiable {
   public var completedAt: Date?
   /// Where the check's log or details live.
   public var url: URL?
+  /// The GitHub Actions run the job belongs to; nil for other apps' checks and statuses, which
+  /// only the app that reported them can run again.
+  public var runID: Int?
   /// A status's own explanation, such as Vercel's "Deployment has failed".
   public var summary: String?
   /// The errors worth reading, without runner noise.
@@ -226,7 +231,8 @@ public struct Check: Equatable, Sendable, Identifiable {
 
   public init(
     name: String, workflow: String? = nil, outcome: Outcome, startedAt: Date? = nil,
-    completedAt: Date? = nil, url: URL? = nil, summary: String? = nil, errors: [Annotation] = []
+    completedAt: Date? = nil, url: URL? = nil, runID: Int? = nil, summary: String? = nil,
+    errors: [Annotation] = []
   ) {
     self.name = name
     self.workflow = workflow
@@ -234,8 +240,15 @@ public struct Check: Equatable, Sendable, Identifiable {
     self.startedAt = startedAt
     self.completedAt = completedAt
     self.url = url
+    self.runID = runID
     self.summary = summary
     self.errors = errors
+  }
+
+  /// The Actions runs with a failed job, once each: what "re-run failed checks" runs again.
+  /// Checks from other apps have no run and are left out.
+  public static func failedRunIDs(_ checks: [Check]) -> [Int] {
+    Array(Set(checks.filter { $0.outcome == .failed }.compactMap(\.runID))).sorted()
   }
 
   /// A check run's outcome from its status and conclusion.

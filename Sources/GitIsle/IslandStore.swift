@@ -163,6 +163,40 @@ final class IslandStore {
     }
   }
 
+  /// Copies a branch name, to check it out or paste it to an agent. The chip shows it copied.
+  func copyBranch(_ name: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(name, forType: .string)
+  }
+
+  /// PRs whose failed checks are being started again, so their buttons wait.
+  private(set) var rerunningChecks: Set<String> = []
+
+  /// Runs a PR's failed Actions jobs again, as GitHub's "Re-run failed jobs" does, then reads
+  /// its checks again once GitHub has queued them.
+  func rerunFailedChecks(_ pr: PullRequest, checks: [Check]) {
+    let runs = Check.failedRunIDs(checks)
+    guard !runs.isEmpty, !rerunningChecks.contains(pr.id) else { return }
+    guard !isDemo else { return flash("Re-running failed checks") }
+    rerunningChecks.insert(pr.id)
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        try await githubService.rerunFailedJobs(repository: pr.repository, runIDs: runs)
+        flash(runs.count == 1 ? "Re-running failed checks" : "Re-running \(runs.count) workflows")
+        // GitHub takes a moment to reset the runs; reading at once would still show them failed.
+        try? await Task.sleep(for: .seconds(3))
+        rerunningChecks.remove(pr.id)
+        for queue in [false, true] { checkListTimes[ChecksPreview.key(pr.id, queue: queue)] = nil }
+        if checksPreview?.prID == pr.id { loadChecks(pr, queue: false) }
+        if detailsID == pr.id { loadDetails() }
+      } catch {
+        rerunningChecks.remove(pr.id)
+        flash("Couldn't re-run: \(error.localizedDescription)")
+      }
+    }
+  }
+
   /// A PR's share card as a PNG, reading its page first if it hasn't been.
   func shareCard(for pr: PullRequest) async -> Data? {
     var details = pullRequestDetails[pr.id]
@@ -1505,7 +1539,7 @@ final class IslandStore {
       Check(
         name: name, workflow: "CI", outcome: outcome, startedAt: started,
         completedAt: outcome == .running ? nil : started.addingTimeInterval(seconds),
-        url: pr.url, errors: errors)
+        url: pr.url, runID: 1, errors: errors)
     }
     var checks = [
       check("lint", .passed, seconds: 41), check("build", .passed, seconds: 212),
