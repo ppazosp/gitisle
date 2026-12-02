@@ -39,14 +39,9 @@ h1 {
   line-height: 1.05;
   letter-spacing: 0.02em;
   color: #8a6630;
-  filter: url(#sand-text);
-  text-shadow:
-    0 2px 0 rgba(255, 250, 230, 0.75),
-    0 -1px 1px rgba(90, 60, 20, 0.35);
 }
 .sub {
   color: #9c7d4a;
-  text-shadow: 0 1px 0 rgba(255, 250, 230, 0.6);
 }
 .logo {
   position: relative;

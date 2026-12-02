@@ -26,15 +26,11 @@ const steps = [
   <!-- The island: sea and a moving shore around the notch, drawn behind the page. -->
   <canvas class="shore" data-shore aria-hidden="true"></canvas>
 
-  <!-- Sand's unevenness: noise that roughens an edge, for the icon's hollow and the words. -->
+  <!-- Sand's unevenness: noise that roughens the edge of the icon's hollow. -->
   <svg class="filters" aria-hidden="true" width="0" height="0">
     <filter id="sand-hollow" x="-10%" y="-10%" width="120%" height="120%">
       <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="noise" />
       <feDisplacementMap in="SourceGraphic" in2="noise" scale="9" xChannelSelector="R" yChannelSelector="G" />
-    </filter>
-    <filter id="sand-text" x="-2%" y="-10%" width="104%" height="120%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="3" result="noise" />
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" xChannelSelector="R" yChannelSelector="G" />
     </filter>
   </svg>
 
@@ -164,8 +160,7 @@ const steps = [
     gap: 22px;
     padding: 48px 0;
   }
-  /* Drawn into the sand: wide, open letters pressed in, a shadow inside the top of each
-     stroke and the light catching its lower lip. */
+  /* Wide, plain letters in dark sand. */
   h1 {
     margin: 0;
     font-size: clamp(30px, 3.4vw, 50px);
@@ -173,12 +168,6 @@ const steps = [
     line-height: 1.05;
     letter-spacing: 0.02em;
     color: #8a6630;
-    /* Strokes traced in sand: their edges roughened a little by the noise. */
-    filter: url(#sand-text);
-    text-shadow:
-      0 2px 0 rgba(255, 250, 230, 0.75),
-      0 -1px 1px rgba(90, 60, 20, 0.35),
-      0 0 1px rgba(90, 60, 20, 0.2);
   }
   .sub {
     margin: 0;
@@ -186,7 +175,6 @@ const steps = [
     font-size: 17px;
     line-height: 1.5;
     color: var(--written-soft);
-    text-shadow: 0 1px 0 rgba(255, 250, 230, 0.6);
   }
   /* Half buried: the icon sits in a hollow in the sand, shaded along its top and lit along
      its bottom lip, rather than floating over it. */
@@ -264,7 +252,6 @@ const steps = [
     font-weight: 600;
     letter-spacing: -0.03em;
     color: var(--written);
-    text-shadow: 0 1px 0 rgba(255, 250, 230, 0.7);
   }
   .caption p {
     margin: 0;
