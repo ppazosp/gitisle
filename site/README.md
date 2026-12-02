@@ -11,16 +11,13 @@ npm run build    # writes dist/
 
 ## How the page works
 
-- The page is GitIsle's island. A canvas behind everything draws the sea and a
-  moving shore around one element, the notch (`src/components/Notch.astro`,
-  `src/scripts/shore.ts`). In the hero the notch fills the window in black; as
-  you scroll it collapses into a notch at the top of the page, then opens into
-  the island and morphs between real captures of the app in
-  `src/assets/island/`, with a caption for each state
-  (`src/scripts/landing.ts`). As the maker section comes in, the tide rises
-  and the notch goes under.
-- With reduced motion, the page is the sea with the notch at rest, every
-  caption shows in order, and the water stands still.
+- One screen, no scrolling. The page is GitIsle's island: a canvas behind it
+  draws the sea and a moving shore around the notch (`src/scripts/shore.ts`).
+  Inside the notch, GitIsle's own island hangs from the top
+  (`src/components/Notch.astro`) and plays on a loop through real captures of
+  the app in `src/assets/island/`, with a line for each
+  (`src/scripts/landing.ts`).
+- With reduced motion, the island shows the board, and the water stands still.
 
 ## Refreshing the island captures
 
