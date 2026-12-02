@@ -90,6 +90,13 @@ struct GitHubServiceTests {
     #expect(await fixture.sent.count == 2 + GitHubService.sweepPages)
   }
 
+  @Test func serverErrorsAreToldFromOtherFailures() {
+    #expect(GitHubService.serverError("gh: HTTP 502") == 502)
+    #expect(GitHubService.serverError("gh: HTTP 503: Service Unavailable") == 503)
+    #expect(GitHubService.serverError("gh: HTTP 401: Bad credentials") == nil)
+    #expect(GitHubService.serverError("The connection failed.") == nil)
+  }
+
   @Test func paginatedGroupsDeduplicateAndKeepReviewRequests() async throws {
     let fixture = try FixtureTransport([
       page([row("first")], cursor: "next"), page([row("second")]),

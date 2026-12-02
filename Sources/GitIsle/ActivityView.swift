@@ -246,7 +246,8 @@ private struct MorePRsRow: View {
       .disabled(!hasHiddenPRs && store.githubRefreshing)
       .hint("Load more PRs")
       if !hasHiddenPRs, let error = store.morePRsError {
-        Text(error).font(.system(size: 12)).foregroundStyle(Palette.attention)
+        // Grey: it's GitHub's trouble and passes; colours are for what needs you.
+        Text(error).font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
           .lineLimit(2)
       }
     }
