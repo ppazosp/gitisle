@@ -10,6 +10,8 @@ struct WhatsNewPage: Equatable {
   let image: String
   /// On the first page, the version it introduces, drawn in place of a picture.
   var cover: String?
+  /// A screenshot sits in a frame; a picture on its own, such as the icon, doesn't.
+  var framed = true
 }
 
 /// "What's new" after an update: each release's new features since the one last seen, a
@@ -28,7 +30,7 @@ struct WhatsNewTour: Equatable {
       WhatsNewPage(
         title: "A new icon",
         text: "Your notch as an island, with a ring around it for your checks.",
-        image: "whats-new-look"),
+        image: "whats-new-look", framed: false),
       WhatsNewPage(
         title: "Merge from the island",
         text:
@@ -109,7 +111,7 @@ struct WhatsNewView: View {
           if let version = tour.page.cover {
             WhatsNewCover(version: version)
           } else {
-            WhatsNewPicture(name: tour.page.image)
+            WhatsNewPicture(name: tour.page.image, framed: tour.page.framed)
           }
           Text(tour.page.title).font(.system(size: 20, weight: .semibold))
           // Room for two lines on every page, for the same reason.
@@ -130,7 +132,7 @@ struct WhatsNewView: View {
   }
 }
 
-/// The first page's picture: confetti over the version, in a box as tall as the pictures.
+/// The first page's picture: confetti over the version, as tall as the pictures, unframed.
 private struct WhatsNewCover: View {
   let version: String
 
@@ -141,13 +143,6 @@ private struct WhatsNewCover: View {
     }
     .frame(maxWidth: .infinity)
     .frame(height: 280)
-    .background(
-      RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.04))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .strokeBorder(.white.opacity(0.08), lineWidth: 1)
-    )
     .accessibilityHidden(true)
   }
 }
@@ -155,15 +150,16 @@ private struct WhatsNewCover: View {
 /// A feature's picture from the app's resources, as wide as the page allows, centred.
 private struct WhatsNewPicture: View {
   let name: String
+  var framed = true
 
   var body: some View {
     if let image = Bundle.main.image(forResource: name) {
       Image(nsImage: image).resizable().interpolation(.high)
         .aspectRatio(image.size, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: framed ? 12 : 0, style: .continuous))
         .overlay(
           RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+            .strokeBorder(.white.opacity(framed ? 0.08 : 0), lineWidth: 1)
         )
         // One height on every page, so the island doesn't resize from page to page.
         .frame(maxWidth: .infinity, maxHeight: 280)
