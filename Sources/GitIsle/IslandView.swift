@@ -969,25 +969,25 @@ private struct ExpandedIsland: View {
   }
 }
 
-/// How much of GitHub's hourly budget is left: a thin bar that empties as points go, green
+/// How much of GitHub's hourly budget is left: a thin bar that empties as points go, grey
 /// turning amber and then red. Hovering explains it beside the bar.
 private struct QuotaBar: View {
   let budget: RateBudget
   @State private var hovered = false
 
-  /// Green while most of the hour is left, turning amber as it empties and red near the end,
+  /// Grey while most of the hour is left, turning amber as it empties and red near the end,
   /// blended in between so the colour moves with every point spent.
   static func color(left: Double) -> Color {
+    let grey = NSColor(white: 1, alpha: 0.45)
     let stops: [(at: Double, color: NSColor)] = [
-      (0.05, NSColor(Palette.failed)), (0.4, NSColor(Palette.merging)),
-      (0.8, NSColor(Palette.open)),
+      (0.05, NSColor(Palette.failed)), (0.4, NSColor(Palette.merging)), (0.8, grey),
     ]
     guard left > stops[0].at else { return Palette.failed }
     for (low, high) in zip(stops, stops.dropFirst()) where left <= high.at {
       let mix = (left - low.at) / (high.at - low.at)
       return Color(low.color.blended(withFraction: mix, of: high.color) ?? high.color)
     }
-    return Palette.open
+    return Color(grey)
   }
 
   var body: some View {
