@@ -26,13 +26,16 @@ const heroShore = () => {
   root.style.setProperty('--shore', `${Math.round(bottom)}px`);
   return { side, bottom, ring: bottom / CARD_SHORE };
 };
-/** The shore around the notch once it's the app's: a thin beach, as on the app's icon. */
-const APP_RING = 0.3;
+/** The shore around the notch once it's the app's: a wide beach, so the island stands well
+ * clear of the black. */
+const APP_RING = 0.8;
+/** Extra sand around the app's notch, in points, so the island is mostly beach. */
+const APP_BEACH = 44;
 
 const island = document.querySelector<HTMLElement>('[data-island]');
 const shoreCanvas = document.querySelector<HTMLCanvasElement>('[data-shore]');
 // How wide the notch's shore is now; the story narrows it, the tide takes it away.
-const ring = { k: still ? APP_RING : heroShore().ring };
+const ring = { k: still ? APP_RING : heroShore().ring, beach: still ? APP_BEACH : 0 };
 const shore =
   shoreCanvas && island
     ? startShore(
@@ -42,7 +45,8 @@ const shore =
           const style = getComputedStyle(island);
           const scale = parseFloat(style.getPropertyValue('--s')) || 1;
           const radius = (parseFloat(style.getPropertyValue('--r')) || 10) * scale;
-          return { rect, radius, ring: ring.k * (parseFloat(style.opacity) || 0) };
+          const fade = parseFloat(style.opacity) || 0;
+          return { rect, radius, ring: ring.k * fade, beach: ring.beach * fade };
         },
         !still,
       )
@@ -145,6 +149,7 @@ if (hero && story && island) {
   const setState = (state: State) => {
     gsap.set(island, shapeOf(state));
     ring.k = state.ring ? value(state.ring) : APP_RING;
+    ring.beach = state.id === 'hero' ? 0 : APP_BEACH;
     island.querySelectorAll<HTMLImageElement>('img[data-state]').forEach((img) => {
       gsap.set(img, { opacity: img.dataset.state === state.id ? 1 : 0 });
     });
@@ -226,7 +231,16 @@ if (hero && story && island) {
         // The shape grows or shrinks and rescales to fit; its shore follows; the new capture
         // fades in as the old one leaves.
         tl.to(island, { ...shapeOf(state), duration, ease: 'power2.inOut' }, morphAt);
-        tl.to(ring, { k: state.ring ? value(state.ring) : APP_RING, duration, ease: 'power2.inOut' }, morphAt);
+        tl.to(
+          ring,
+          {
+            k: state.ring ? value(state.ring) : APP_RING,
+            beach: state.id === 'hero' ? 0 : APP_BEACH,
+            duration,
+            ease: 'power2.inOut',
+          },
+          morphAt,
+        );
         const out = image(previous.id);
         if (out) tl.to(out, { opacity: 0, duration: 0.2 }, morphAt);
         const into = image(state.id);

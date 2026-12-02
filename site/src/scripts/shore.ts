@@ -27,7 +27,7 @@ export const SEA = '#1f5c9e';
  * Where the notch is now, in window points: its box, the radius of its lower corners, and
  * `ring`, how wide its shore is against the share card's (1 as wide; 0 none, under the tide).
  */
-export type NotchShape = { rect: DOMRect; radius: number; ring: number };
+export type NotchShape = { rect: DOMRect; radius: number; ring: number; beach?: number };
 
 export type Shore = { redraw: () => void; stop: () => void };
 
@@ -100,18 +100,58 @@ export function startShore(
     context.closePath();
   };
 
+  /**
+   * The open sea isn't flat: rows of wave crests, broken into short runs, roll across it and
+   * drift, lighter on top and a shade darker in the troughs behind them.
+   */
+  const swells = (time: number) => {
+    const spacing = 58;
+    context.lineCap = 'round';
+    for (let row = -1; row <= height / spacing + 1; row++) {
+      const base = row * spacing + (row % 2) * 14;
+      const crest = (x: number) =>
+        base +
+        9 * Math.sin(x / 150 + row * 1.3 + time * 0.45) +
+        4 * Math.sin(x / 61 - row * 0.7 + time * 0.8);
+      // Crests come and go along the row, so the sea reads as waves, not stripes.
+      const showing = (x: number) => Math.sin(x / 230 + row * 2.1 + time * 0.18) > 0.15;
+      for (const [offset, color, line] of [
+        [7, 'rgba(10, 40, 90, 0.16)', 6],
+        [0, 'rgba(255, 255, 255, 0.11)', 2.5],
+      ] as const) {
+        context.strokeStyle = color;
+        context.lineWidth = line;
+        context.beginPath();
+        let drawing = false;
+        for (let x = -20; x <= width + 20; x += 8) {
+          if (showing(x)) {
+            if (drawing) context.lineTo(x, crest(x) + offset);
+            else context.moveTo(x, crest(x) + offset);
+            drawing = true;
+          } else {
+            drawing = false;
+          }
+        }
+        context.stroke();
+      }
+    }
+  };
+
   const draw = (time: number) => {
     if (!width || !height) return;
     context.clearRect(0, 0, width, height);
     context.fillStyle = SEA;
     context.fillRect(0, 0, width, height);
+    swells(time);
     const notch = shape();
     if (!notch || notch.ring <= 0.01) return;
     const { rect, radius, ring } = notch;
+    // Extra sand between the notch and the water, in points: the island grows, not the sea.
+    const beach = notch.beach ?? 0;
     for (const b of BANDS) {
       // Swash: the band runs up the beach and back, a little after the one outside it.
       const wash = b.swash * ring * Math.sin(time * 0.9 - b.lag);
-      const reach = b.reach * ring + wash;
+      const reach = b.reach * ring + wash + beach;
       const amplitude = (3 + b.reach * 0.04) * ring;
       // Waves keep their length on a small island too, so its shore doesn't crinkle.
       const along = (d: number) => d / Math.max(ring, 0.5);
