@@ -43,8 +43,12 @@ shows what's merging, which checks are running, and which PRs need review.
   state to toggle it, or right-click to show only that state. Turning off the last
   selected state restores all four. Use **Load more PRs** to see more results.
 
-GitIsle only reads from GitHub. It never merges, reviews, comments, or marks
-notifications as read.
+GitIsle reads from GitHub, and changes something there only when you click to,
+such as re-running a PR's failed checks. It never acts on its own, and never
+reviews, comments, or marks notifications as read.
+
+On a PR's page, click a branch name to copy it. When a PR has failed GitHub
+Actions jobs, **Re-run failed** in its checks runs them again, as on GitHub.
 
 <p align="center">
   <img src="docs/images/board.png" width="720" alt="The board layout with draft, open, merging, and merged columns">

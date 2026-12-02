@@ -158,6 +158,27 @@ struct PullRequestDetailsTests {
     #expect(details.failingChecks.map(\.name) == ["check-attribution"])
   }
 
+  @Test func failedActionsRunsAreWhatRerunFailedRunsOnce() throws {
+    var unit = checkRun("unit")
+    unit["checkSuite"] = ["workflowRun": ["databaseId": 41, "workflow": ["name": "CI"]]]
+    var e2e = checkRun("e2e")
+    e2e["checkSuite"] = ["workflowRun": ["databaseId": 41, "workflow": ["name": "CI"]]]
+    var lint = checkRun("lint", conclusion: "SUCCESS")
+    lint["checkSuite"] = ["workflowRun": ["databaseId": 7, "workflow": ["name": "Lint"]]]
+    var deploy = checkRun("deploy", workflow: "Deploy")
+    deploy["checkSuite"] = ["workflowRun": ["databaseId": 9, "workflow": ["name": "Deploy"]]]
+    let vercel: [String: Any] = [
+      "__typename": "StatusContext", "context": "Vercel", "state": "FAILURE",
+      "targetUrl": "https://vercel.com/x", "description": "Deployment has failed",
+    ]
+    let checks = [unit, e2e, lint, deploy, vercel].compactMap(GitHubService.decodeCheck)
+    #expect(checks.first?.runID == 41)
+    #expect(checks.last?.runID == nil)
+    // Two failed jobs in one run count once; a passing run and Vercel's status are left out.
+    #expect(Check.failedRunIDs(checks) == [9, 41])
+    #expect(Check.failedRunIDs(checks.filter { $0.runID == nil }).isEmpty)
+  }
+
   @Test func outcomesCoverEveryStateGitHubReports() {
     #expect(Check.outcome(status: "COMPLETED", conclusion: "TIMED_OUT") == .failed)
     #expect(Check.outcome(status: "COMPLETED", conclusion: "SUCCESS") == .passed)

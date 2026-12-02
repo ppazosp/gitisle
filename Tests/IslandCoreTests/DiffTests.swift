@@ -64,6 +64,32 @@ struct DiffTests {
   }
 }
 
+struct RerunTests {
+  @Test func rerunPostsEachRunsFailedJobs() async throws {
+    let paths = Paths()
+    let service = GitHubService(restWrite: { method, path in
+      await paths.add("\(method) \(path)")
+      return Data()
+    })
+    try await service.rerunFailedJobs(repository: "example/app", runIDs: [9, 41])
+    #expect(
+      await paths.all == [
+        "POST repos/example/app/actions/runs/9/rerun-failed-jobs",
+        "POST repos/example/app/actions/runs/41/rerun-failed-jobs",
+      ])
+    // Nothing that could reach another endpoint, and nothing to run, is sent.
+    for repository in ["example/app/../x", "example", "../app", "example/app?x=1"] {
+      await #expect(throws: ProcessFailure.self) {
+        try await service.rerunFailedJobs(repository: repository, runIDs: [1])
+      }
+    }
+    await #expect(throws: ProcessFailure.self) {
+      try await service.rerunFailedJobs(repository: "example/app", runIDs: [])
+    }
+    #expect(await paths.all.count == 2)
+  }
+}
+
 private actor Paths {
   var all: [String] = []
   func add(_ path: String) { all.append(path) }

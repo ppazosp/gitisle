@@ -48,15 +48,19 @@ public actor GitHubService {
   private let transport: (@Sendable (Data) async throws -> Data)?
   /// Answers REST requests by path instead of `gh`, for tests.
   private let restTransport: (@Sendable (String) async throws -> Data)?
+  /// Takes REST writes, as method and path, instead of `gh`, for tests.
+  private let restWrite: (@Sendable (String, String) async throws -> Data)?
   /// The GraphQL budget GitHub reported with the last response, for pacing refreshes.
   public private(set) var budget: RateBudget?
 
   public init(
     transport: (@Sendable (Data) async throws -> Data)? = nil,
-    restTransport: (@Sendable (String) async throws -> Data)? = nil
+    restTransport: (@Sendable (String) async throws -> Data)? = nil,
+    restWrite: (@Sendable (String, String) async throws -> Data)? = nil
   ) {
     self.transport = transport
     self.restTransport = restTransport
+    self.restWrite = restWrite
   }
 
   public func fetch(selection: RepositorySelection, previous: GitHubSnapshot?) async throws
@@ -483,7 +487,7 @@ extension GitHubService {
               ... on CheckRun {
                 name status conclusion detailsUrl startedAt completedAt
                 annotations(first: 10) { nodes { annotationLevel path message location { start { line } } } }
-                checkSuite { workflowRun { workflow { name } } }
+                checkSuite { workflowRun { databaseId workflow { name } } }
               }
               ... on StatusContext { context state targetUrl description }
             }
@@ -559,11 +563,7 @@ extension GitHubService {
   /// them, so this is one REST request per 100 files, which spends no GraphQL points. Binary
   /// files and those too large for GitHub to show have no diff.
   public func patches(repository: String, number: Int, page: Int) async throws -> [String: String] {
-    let parts = repository.split(separator: "/")
-    guard parts.count == 2,
-      parts.allSatisfy({ part in
-        part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
-      }), number > 0, page > 0
+    guard Self.isRepository(repository), number > 0, page > 0
     else { throw ProcessFailure.failed("That pull request can't be read.") }
     let path = "repos/\(repository)/pulls/\(number)/files?per_page=100&page=\(page)"
     let output: Data
@@ -588,6 +588,35 @@ extension GitHubService {
     return result
   }
 
+  /// "owner/name" and nothing else, so it can't reach another endpoint inside a REST path.
+  static func isRepository(_ repository: String) -> Bool {
+    let parts = repository.split(separator: "/", omittingEmptySubsequences: false)
+    return parts.count == 2
+      && parts.allSatisfy { part in
+        !part.isEmpty && part != "." && part != ".."
+          && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
+      }
+  }
+
+  /// Runs the failed jobs of each Actions run again, as "Re-run failed jobs" does on GitHub.
+  /// One REST request per run, which spends no GraphQL points.
+  public func rerunFailedJobs(repository: String, runIDs: [Int]) async throws {
+    guard Self.isRepository(repository), !runIDs.isEmpty, runIDs.allSatisfy({ $0 > 0 }) else {
+      throw ProcessFailure.failed("Those checks can't be run again.")
+    }
+    for id in runIDs {
+      let path = "repos/\(repository)/actions/runs/\(id)/rerun-failed-jobs"
+      if let restWrite {
+        _ = try await restWrite("POST", path)
+      } else {
+        guard let gh = ProcessRunner.executable("gh") else {
+          throw ProcessFailure.unavailable("GitHub CLI (gh)")
+        }
+        _ = try await ProcessRunner.run(gh, arguments: ["api", "--method", "POST", path])
+      }
+    }
+  }
+
   /// A PR's checks, or its merge queue run's, for a preview while they run: about a point.
   public func checks(of pr: PullRequest, queue: Bool) async throws -> [Check] {
     let rollup = """
@@ -595,7 +624,7 @@ extension GitHubService {
         __typename
         ... on CheckRun {
           name status conclusion detailsUrl startedAt completedAt
-          checkSuite { workflowRun { workflow { name } } }
+          checkSuite { workflowRun { databaseId workflow { name } } }
         }
         ... on StatusContext { context state targetUrl description }
       } } }
@@ -648,16 +677,16 @@ extension GitHubService {
           message: annotation["message"] as? String ?? ""
         )
       }
-    let workflow =
-      (((node["checkSuite"] as? [String: Any])?["workflowRun"] as? [String: Any])?["workflow"]
-      as? [String: Any])?["name"] as? String
+    let run = (node["checkSuite"] as? [String: Any])?["workflowRun"] as? [String: Any]
+    let workflow = (run?["workflow"] as? [String: Any])?["name"] as? String
     return Check(
       name: name, workflow: workflow,
       outcome: Check.outcome(
         status: node["status"] as? String, conclusion: node["conclusion"] as? String),
       startedAt: (node["startedAt"] as? String).flatMap(Dates.parse),
       completedAt: (node["completedAt"] as? String).flatMap(Dates.parse),
-      url: link(node["detailsUrl"]), errors: Check.errors(annotations))
+      url: link(node["detailsUrl"]), runID: run?["databaseId"] as? Int,
+      errors: Check.errors(annotations))
   }
 }
 

@@ -163,6 +163,13 @@ struct ChecksPopover: View {
       Text(preview.queue ? "Merge queue" : "Checks")
         .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
       Spacer(minLength: 8)
+      if !preview.queue, let checks,
+        let pr = store.github?.pullRequests.first(where: {
+          $0.id == preview.prID
+        })
+      {
+        RerunFailedButton(store: store, pr: pr, checks: checks)
+      }
       if let checks, !checks.isEmpty {
         let done = checks.count { $0.outcome != .running }
         Text("\(done) of \(checks.count) done")
