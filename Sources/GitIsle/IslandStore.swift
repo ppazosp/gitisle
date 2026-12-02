@@ -197,6 +197,48 @@ final class IslandStore {
     }
   }
 
+  /// The PR whose state change GitHub is making now, so its buttons wait.
+  private(set) var performingAction: String?
+
+  /// Changes a PR's state on GitHub: ready for review, draft, auto-merge, the merge queue, or a
+  /// merge. Merging can't be undone, so its menu row only acts once held down (see `PickerRow`).
+  func perform(_ action: PRAction, on pr: PullRequest) {
+    guard let state = pullRequestDetails[pr.id]?.actionState, performingAction == nil,
+      PRAction.available(state).contains(action)
+    else { return }
+    guard !isDemo else { return flash(action.done) }
+    performingAction = pr.id
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        try await githubService.perform(action, on: pr, state: state)
+        // Read the page again before the spinner stops, so the badge turns to its new colour
+        // the moment it does, not a poll later.
+        var fresh = try? await githubService.details(of: pr)
+        // GitHub's background merge takes a moment: keep the spinner and ask again, briefly,
+        // until GitHub shows the change, so the PR never looks unchanged after it.
+        var tries = 0
+        while fresh?.actionState == state, tries < 4 {
+          do { try await Task.sleep(for: .seconds(2)) } catch { break }
+          fresh = (try? await githubService.details(of: pr)) ?? fresh
+          tries += 1
+        }
+        withAnimation(Motion.snappy) {
+          if let fresh { pullRequestDetails[pr.id] = fresh }
+          performingAction = nil
+        }
+        flash(action.done)
+      } catch {
+        performingAction = nil
+        flash(
+          "Couldn't \(action.label(state: state).lowercased()): \(error.localizedDescription)"
+        )
+      }
+      // The list too, so the PR moves to its new column without waiting for a poll.
+      await refreshGitHub()
+    }
+  }
+
   /// A PR's share card as a PNG, reading its page first if it hasn't been.
   func shareCard(for pr: PullRequest) async -> Data? {
     var details = pullRequestDetails[pr.id]
@@ -1586,6 +1628,12 @@ final class IslandStore {
         .init(author: "lena", state: "APPROVED", submittedAt: now.addingTimeInterval(-5400))
       ],
       commentCount: 4, checks: checks, previews: pr.previews ?? [],
+      actionState: PRActionState(
+        isOpen: pr.state == "OPEN", isDraft: pr.isDraft, headOID: pr.headOID, canUpdate: true,
+        canPush: true, canEnableAutoMerge: !pr.autoMerge, canDisableAutoMerge: pr.autoMerge,
+        autoMergeOn: pr.autoMerge, inQueue: pr.queuePosition != nil,
+        queueEnabled: pr.queuePosition != nil,
+        mergeStateStatus: pr.checks == "SUCCESS" ? "CLEAN" : "BLOCKED", mergeMethod: "SQUASH"),
       fetchedAt: now)
   }
 

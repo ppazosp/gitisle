@@ -880,11 +880,7 @@ private struct ExpandedIsland: View {
         let name = pr.repository.split(separator: "/").last.map(String.init) ?? pr.repository
         (Text(verbatim: owner).foregroundStyle(.white.opacity(0.5)) + Text(verbatim: name))
           .font(.system(size: 14, weight: .semibold)).lineLimit(1)
-        HStack(spacing: 5) {
-          GlyphView(glyph: pr.glyph, size: 13).foregroundStyle(pr.glyphColor)
-          Text(verbatim: "#\(pr.number)").monospacedDigit()
-        }
-        .font(.system(size: 14, weight: .semibold)).fixedSize()
+        PRStateMenu(store: store, pr: pr)
         Spacer()
         HStack(spacing: 4) {
           ShareButton(store: store, pr: pr)
@@ -1172,33 +1168,68 @@ struct PickerRow<Label: View>: View {
   let selected: Bool
   /// Keeps room for the checkmark, for rows that show a choice.
   var checkable = true
+  /// A row that acts only once held down: it fills with this colour from left to right while
+  /// pressed, and empties again if let go early.
+  var holdTint: Color?
   @ViewBuilder let label: Label
   let action: () -> Void
   @State private var hovered = false
+  @State private var held: CGFloat = 0
+  @State private var done = false
+
+  static var holdDuration: Double { 0.9 }
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: 9) {
-        label
-        Spacer(minLength: checkable ? 8 : 0)
-        if checkable {
-          Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-            .opacity(selected ? 1 : 0)
+    if let holdTint {
+      row
+        .background(alignment: .leading) {
+          GeometryReader { proxy in
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+              .fill(holdTint.opacity(0.35))
+              .frame(width: proxy.size.width * held)
+          }
         }
-      }
-      .font(.system(size: 12, weight: .medium))
-      .foregroundStyle(.white.opacity(selected ? 1 : 0.8))
-      .padding(.horizontal, 8)
-      .frame(height: RepositoryPicker.rowHeight)
-      .background(
-        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(
-          .white.opacity(hovered ? 0.08 : 0))
-      )
-      .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: Self.holdDuration, maximumDistance: 40) {
+          done = true
+          action()
+        } onPressingChanged: { pressing in
+          if pressing {
+            done = false
+            withAnimation(.linear(duration: Self.holdDuration)) { held = 1 }
+          } else if !done {
+            withAnimation(.easeOut(duration: 0.2)) { held = 0 }
+          }
+        }
+        .smoothHover($hovered)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Press and hold")
+        .accessibilityAction { action() }
+    } else {
+      Button(action: action) { row }
+        .buttonStyle(.plain)
+        .smoothHover($hovered)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
-    .buttonStyle(.plain)
-    .smoothHover($hovered)
-    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+  }
+
+  private var row: some View {
+    HStack(spacing: 9) {
+      label
+      Spacer(minLength: checkable ? 8 : 0)
+      if checkable {
+        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+          .opacity(selected ? 1 : 0)
+      }
+    }
+    .font(.system(size: 12, weight: .medium))
+    .foregroundStyle(.white.opacity(selected ? 1 : 0.8))
+    .padding(.horizontal, 8)
+    .frame(height: RepositoryPicker.rowHeight)
+    .background(
+      RoundedRectangle(cornerRadius: 7, style: .continuous).fill(
+        .white.opacity(hovered ? 0.08 : 0))
+    )
+    .contentShape(Rectangle())
   }
 }
 

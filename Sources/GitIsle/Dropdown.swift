@@ -20,6 +20,8 @@ struct Dropdown {
     var detail: String?
     var selected = false
     var enabled = true
+    /// Acts only once held down, filling with its tint, for what can't be undone.
+    var holdToConfirm = false
     let action: () -> Void
   }
 
@@ -162,7 +164,10 @@ struct DropdownMenu: View {
             .frame(maxWidth: .infinity, minHeight: Dropdown.headerHeight, alignment: .bottomLeading)
         }
         ForEach(section.items) { item in
-          PickerRow(selected: item.selected, checkable: dropdown.checkable) {
+          PickerRow(
+            selected: item.selected, checkable: dropdown.checkable,
+            holdTint: item.holdToConfirm ? (item.tint ?? .white) : nil
+          ) {
             if item.repository {
               RepoAvatar(url: item.avatar, size: 16).frame(width: 16)
             } else if let glyph = item.glyph {

@@ -50,6 +50,13 @@ reviews, comments, or marks notifications as read.
 On a PR's page, click a branch name to copy it. When a PR has failed GitHub
 Actions jobs, **Re-run failed** in its checks runs them again, as on GitHub.
 
+The PR's number badge changes its state, with GitHub's own wording: **Ready for
+review** on a draft, then **Merge** (or **Add to merge queue** where the branch
+uses a merge queue), **Enable auto-merge** (**Merge when ready** with a queue)
+while checks or reviews are pending, **Remove from queue** once queued, and
+**Convert to draft**. A merge needs a press and hold, and only merges the commit
+you were looking at. GitIsle shows only what GitHub lets you do on that PR.
+
 <p align="center">
   <img src="docs/images/board.png" width="720" alt="The board layout with draft, open, merging, and merged columns">
 </p>
