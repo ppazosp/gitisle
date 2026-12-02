@@ -76,7 +76,7 @@ struct ShareCardActions: View {
   var body: some View {
     Button("Share this PR…") { store.startSharing(pr, several: false) }
     if pr.mergedAt != nil {
-      Button("Share with other merged PRs…") { store.startSharing(pr, several: true) }
+      Button("Share group…") { store.startSharing(pr, several: true) }
     }
   }
 }

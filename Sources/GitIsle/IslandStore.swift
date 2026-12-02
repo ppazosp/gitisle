@@ -419,20 +419,6 @@ final class IslandStore {
     return NSImage(data: data)
   }
 
-  /// The share card as a PNG file in a temporary folder, named after the PR, for the share
-  /// menu.
-  func shareCardFile(for pr: PullRequest) async -> URL? {
-    guard let png = await shareCard(for: pr) else { return nil }
-    let folder = FileManager.default.temporaryDirectory.appending(path: "GitIsle share cards")
-    let name = pr.repository.split(separator: "/").last.map(String.init) ?? "pr"
-    let file = folder.appending(path: "\(name)-\(pr.number).png")
-    do {
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try png.write(to: file, options: .atomic)
-      return file
-    } catch { return nil }
-  }
-
   /// Opens the share page for a PR: its own card, or a picker of the repository's merged PRs
   /// to make one card of several, with this one picked.
   func startSharing(_ pr: PullRequest, several: Bool) {
@@ -448,6 +434,7 @@ final class IslandStore {
   func shareBack() {
     withAnimation(Motion.snappy) {
       if sharing?.step == .card, sharing?.several == true {
+        sharing?.forward = false
         sharing?.step = .pick
       } else {
         sharing = nil
@@ -526,7 +513,10 @@ final class IslandStore {
   /// From the picker to the card, reading the changed files of picked PRs that haven't been,
   /// so the card counts each file once.
   func shareNext() {
-    withAnimation(Motion.snappy) { sharing?.step = .card }
+    withAnimation(Motion.snappy) {
+      sharing?.forward = true
+      sharing?.step = .card
+    }
     guard let session = sharing else { return }
     for pr in session.pickedPullRequests where mergedFiles[pr.id] == nil {
       if let files = pullRequestDetails[pr.id]?.files, files.count == pr.changedFiles {
@@ -598,23 +588,15 @@ final class IslandStore {
     return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
   }
 
-  /// Puts the card and the PRs' links on the clipboard, so a chat app pastes the picture and a
-  /// text field pastes the links.
-  func copyShare(linksOnly: Bool = false) {
-    guard let session = sharing else { return }
-    let item = NSPasteboardItem()
-    if !linksOnly {
-      guard let png = shareCardPNG() else {
-        flash("Couldn't make the share card")
-        return
-      }
-      item.setData(png, forType: .png)
+  /// Puts the card on the clipboard as an image.
+  func copyShare() {
+    guard let png = shareCardPNG() else {
+      flash("Couldn't make the share card")
+      return
     }
-    item.setString(session.linksText, forType: .string)
-    item.setString(session.linksHTML, forType: .html)
     NSPasteboard.general.clearContents()
-    NSPasteboard.general.writeObjects([item])
-    flash(linksOnly ? "Links copied" : "Share card copied")
+    NSPasteboard.general.setData(png, forType: .png)
+    flash("Share card copied")
   }
 
   func saveShare() {

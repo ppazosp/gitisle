@@ -22,6 +22,8 @@ struct Dropdown {
     var enabled = true
     /// Acts only once held down, filling with its tint, for what can't be undone.
     var holdToConfirm = false
+    /// Said on hover, such as why the row can't be chosen.
+    var hint: String?
     let action: () -> Void
   }
 
@@ -191,6 +193,7 @@ struct DropdownMenu: View {
           .frame(maxWidth: .infinity)
           .disabled(!item.enabled)
           .opacity(item.enabled ? 1 : 0.4)
+          .hint(item.hint ?? "")
         }
       }
     }

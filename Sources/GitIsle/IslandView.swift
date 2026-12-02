@@ -721,7 +721,7 @@ private struct ExpandedIsland: View {
   private var contentID: String {
     if store.showingOnboarding { return "onboarding" }
     if store.showingSettings { return "settings" }
-    if let sharing = store.sharing { return "share-\(sharing.anchor.id)-\(sharing.step)" }
+    if let sharing = store.sharing { return "share-\(sharing.anchor.id)" }
     return store.detailsPullRequest.map { "pr-\($0.id)" } ?? "activity"
   }
 
@@ -1330,12 +1330,11 @@ struct FooterButton: View {
   }
 }
 
-/// Shares a PR: its own card, a card of several merged PRs from its repository, the system
-/// share menu, or its link.
+/// Shares a PR: its own card, a card of a group of merged PRs from its repository, or its
+/// link.
 private struct ShareButton: View {
   let store: IslandStore
   let pr: PullRequest
-  @State private var anchor = ViewAnchor()
 
   var body: some View {
     DropdownButton(id: "pr-share-\(pr.id)", maxWidth: 300, trailing: true) {
@@ -1347,8 +1346,9 @@ private struct ShareButton: View {
               store.startSharing(pr, several: false)
             },
             Dropdown.Item(
-              id: "several", title: "Share with other merged PRs…",
-              systemImage: "rectangle.stack", enabled: pr.mergedAt != nil
+              id: "group", title: "Share group", systemImage: "rectangle.stack",
+              enabled: pr.mergedAt != nil,
+              hint: pr.mergedAt == nil ? "Only merged PRs can be shared as a group" : nil
             ) {
               store.startSharing(pr, several: true)
             },
@@ -1356,13 +1356,10 @@ private struct ShareButton: View {
         Dropdown.Section(
           id: "more", title: nil,
           items: [
-            Dropdown.Item(id: "system", title: "Share via…", systemImage: "square.and.arrow.up") {
-              Task { await systemShare() }
-            },
             Dropdown.Item(id: "link", title: "Copy link", systemImage: "link") {
               NSPasteboard.general.clearContents()
               NSPasteboard.general.setString(pr.url.absoluteString, forType: .string)
-            },
+            }
           ]),
       ]
     } label: {
@@ -1375,34 +1372,7 @@ private struct ShareButton: View {
     }
     .hint("Share")
     .accessibilityLabel("Share")
-    .background(AnchorView(anchor: anchor))
   }
-
-  private func systemShare() async {
-    var items: [Any] = [pr.url]
-    // The share menu ignores an image next to a link, but takes an image file.
-    if let file = await store.shareCardFile(for: pr) { items.insert(file, at: 0) }
-    guard let view = anchor.view else { return }
-    NSSharingServicePicker(items: items).show(
-      relativeTo: view.bounds, of: view, preferredEdge: .minY)
-  }
-}
-
-/// The view a share menu opens from.
-@MainActor private final class ViewAnchor {
-  weak var view: NSView?
-}
-
-private struct AnchorView: NSViewRepresentable {
-  let anchor: ViewAnchor
-
-  func makeNSView(context: Context) -> NSView {
-    let view = NSView()
-    anchor.view = view
-    return view
-  }
-
-  func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
 }
 
 /// Opens the PR's preview deploy. A dot shows its state: green ready, amber building, red

@@ -554,7 +554,7 @@ struct HintModifier: ViewModifier {
       .task(id: hovering) {
         guard hovering else { return }
         do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
-        guard hovering, place.frame != .zero else { return }
+        guard hovering, !text.isEmpty, place.frame != .zero else { return }
         store?.showHint(text, at: place.frame)
       }
       // A click acts, so the hint has done its job.
@@ -565,7 +565,7 @@ struct HintModifier: ViewModifier {
 }
 
 extension View {
-  /// Hover text for a control, drawn by the island.
+  /// Hover text for a control, drawn by the island; none when it's empty.
   func hint(_ text: String) -> some View { modifier(HintModifier(text: text)) }
 }
 

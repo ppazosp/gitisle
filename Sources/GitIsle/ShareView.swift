@@ -24,6 +24,9 @@ struct ShareSession {
   var error: String?
   var repoImage: NSImage?
   var authorImage: NSImage?
+  /// Whether the last step went on to the card or back to the picker, so the pages slide the
+  /// way you went.
+  var forward = true
 
   init(anchor: PullRequest, several: Bool) {
     self.anchor = anchor
@@ -57,22 +60,6 @@ struct ShareSession {
     return count > 0 ? count : nil
   }
 
-  var linksText: String {
-    pickedPullRequests.map { "\($0.title) #\($0.number) \($0.url.absoluteString)" }
-      .joined(separator: "\n")
-  }
-
-  var linksHTML: String {
-    func escape(_ text: String) -> String {
-      text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        .replacingOccurrences(of: ">", with: "&gt;")
-    }
-    let items = pickedPullRequests.map {
-      "<li><a href=\"\($0.url.absoluteString)\">\(escape($0.title)) #\($0.number)</a></li>"
-    }
-    return "<ul>\(items.joined())</ul>"
-  }
-
   var fileName: String {
     let name = anchor.repository.split(separator: "/").last.map(String.init) ?? "pr"
     guard several else { return "\(name)-\(anchor.number).png" }
@@ -94,19 +81,35 @@ struct ShareView: View {
   @Bindable var store: IslandStore
   @Binding var contentHeight: CGFloat
 
+  static let padding = EdgeInsets(top: 12, leading: 28, bottom: 10, trailing: 28)
+
   var body: some View {
-    Group {
+    ZStack(alignment: .top) {
       if let session = store.sharing {
+        // Each step slides a little the way you went and fades, while the island resizes to
+        // the new one.
+        let slide = AnyTransition.asymmetric(
+          insertion: .offset(x: session.forward ? 28 : -28).combined(with: .opacity),
+          removal: .offset(x: session.forward ? -28 : 28).combined(with: .opacity))
         if session.step == .pick {
-          SharePicker(store: store, session: session)
+          SharePicker(store: store, session: session).transition(slide)
         } else {
-          ShareCardPage(store: store, session: session)
+          ShareCardPage(store: store, session: session).transition(slide)
         }
       }
     }
-    .padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 10)
+    // Its own height, not the island's: measured inside the island's old height, a step
+    // would size the island to that.
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(Self.padding)
+    // As tall as the step, so the island fits it instead of opening to its limit.
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.height
+    } action: {
+      contentHeight = $0
+    }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .onAppear { contentHeight = PRDetailsView.fillsIsland }
+    .clipped()
   }
 }
 
@@ -114,6 +117,13 @@ struct ShareView: View {
 private struct SharePicker: View {
   let store: IslandStore
   let session: ShareSession
+  @State private var listHeight: CGFloat = 0
+  @Environment(\.activityHeightLimit) private var heightLimit
+
+  /// The room the list may take: the island's limit less the page's other rows.
+  private var listLimit: CGFloat {
+    max(120, heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 26 - 20)
+  }
 
   var body: some View {
     let visible = session.visible
@@ -152,10 +162,10 @@ private struct SharePicker: View {
           if visible.isEmpty {
             Text(candidates.isEmpty ? "Nothing merged in this time." : "No PR matches.")
               .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .frame(maxWidth: .infinity, minHeight: 90)
           } else {
             ScrollView {
-              LazyVStack(spacing: 2) {
+              VStack(spacing: 2) {
                 ForEach(visible) { pr in
                   PickRow(
                     pr: pr, picked: session.picked.contains(pr.id),
@@ -171,17 +181,22 @@ private struct SharePicker: View {
                   }
                 }
               }
+              .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+              } action: {
+                listHeight = $0
+              }
             }
             .scrollIndicators(.never)
+            .frame(height: min(listHeight, listLimit))
           }
         } else if let error = session.error {
           Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
-            .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 90)
         } else {
-          ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+          ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 90)
         }
       }
-      .frame(maxHeight: .infinity)
       HStack(spacing: 8) {
         let picked = session.pickedPullRequests
         let added = picked.compactMap(\.additions).reduce(0, +)
@@ -255,6 +270,15 @@ private struct PickRow: View {
 private struct ShareCardPage: View {
   let store: IslandStore
   let session: ShareSession
+  @Environment(\.activityHeightLimit) private var heightLimit
+
+  /// The room the preview may take: the island's limit less the title box and the buttons.
+  private var previewLimit: CGFloat {
+    max(
+      160,
+      heightLimit - ShareView.padding.top - ShareView.padding.bottom - 26 - 20
+        - (session.several ? 38 : 0))
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -265,40 +289,32 @@ private struct ShareCardPage: View {
             get: { store.sharing?.title ?? "" }, set: { store.sharing?.title = $0 }),
           systemImage: "character.cursor.ibeam")
       }
-      GeometryReader { proxy in
-        let scale = min(
-          proxy.size.width / IslandCard.size.width, proxy.size.height / IslandCard.size.height)
-        Group {
-          if let card = store.shareCardView() {
-            card
-              .frame(width: IslandCard.size.width, height: IslandCard.size.height)
-              .scaleEffect(scale, anchor: .topLeading)
-              .frame(
-                width: IslandCard.size.width * scale, height: IslandCard.size.height * scale,
-                alignment: .topLeading
-              )
-              .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-          } else if let error = session.error {
-            Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
-          } else {
-            ProgressView().controlSize(.small)
+      // As wide as the page and as tall as the card is for that width, smaller only when the
+      // island can't fit it.
+      Color.clear
+        .aspectRatio(IslandCard.size.width / IslandCard.size.height, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: previewLimit)
+        .overlay {
+          GeometryReader { proxy in
+            let scale = proxy.size.width / IslandCard.size.width
+            if let card = store.shareCardView() {
+              card
+                .frame(width: IslandCard.size.width, height: IslandCard.size.height)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else if let error = session.error {
+              Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+              ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
           }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      }
-      .frame(minHeight: 200)
+        .frame(maxWidth: .infinity)
       HStack(spacing: 8) {
-        Text(
-          session.several
-            ? "Copy puts the card and the \(session.pickedPullRequests.count) links on the clipboard."
-            : "Copy puts the card and the link on the clipboard."
-        )
-        .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
-        Spacer(minLength: 8)
+        Spacer()
         ShareButtonLabel(title: "Save…") { store.saveShare() }
-        ShareButtonLabel(title: session.several ? "Copy links" : "Copy link") {
-          store.copyShare(linksOnly: true)
-        }
         ShareButtonLabel(title: "Copy", systemImage: "doc.on.doc", primary: true) {
           store.copyShare()
         }
