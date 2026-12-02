@@ -7,7 +7,7 @@ export const RELEASES = `${REPO}/releases/latest`;
 export const DMG = `${RELEASES}/download/GitIsle.dmg`;
 
 export const CHANNELS = [
-  { name: 'LinkedIn', handle: 'pablo-pazos-parada', href: 'https://www.linkedin.com/in/pablo-pazos-parada/' },
   { name: 'X', handle: '@ppazosp', href: 'https://x.com/ppazosp' },
   { name: 'GitHub', handle: 'ppazosp', href: 'https://github.com/ppazosp' },
+  { name: 'LinkedIn', handle: 'pablo-pazos-parada', href: 'https://www.linkedin.com/in/pablo-pazos-parada/' },
 ] as const;
