@@ -36,6 +36,10 @@ final class IslandStore {
   var showingSettings = false
   /// First-run setup, shown in the expanded island until it is finished or skipped.
   var showingOnboarding = false
+  /// "What's new" after an update, in place of the expanded content; nil otherwise.
+  var whatsNew: WhatsNewTour?
+  /// Setup or "What's new": both open the island by themselves and keep it open until done.
+  var showingTour: Bool { showingOnboarding || whatsNew != nil }
   var onboardingStep: OnboardingStep = .welcome
   /// The GitHub CLI's state, checked during setup.
   var githubConnection: GitHubConnection?
@@ -115,6 +119,8 @@ final class IslandStore {
   /// `ChecksPreview.key`, and shows the inbox's ✕ as "Clear all".
   var pendingChecks: String?
   var tourClearAll = false
+  /// Example data only: a check, by name, whose log shows open, for captures.
+  @ObservationIgnored var previewLog: String?
   /// Example data only: a PR whose row and card show as hovered, for captures.
   @ObservationIgnored var previewHover: String?
   /// Making a share card, in place of the page it was opened from; nil otherwise.
@@ -1566,7 +1572,7 @@ final class IslandStore {
       do { try await Task.sleep(for: .seconds(delay)) } catch { return }
       // A menu opened from the island draws outside it, so leaving for the menu keeps it open.
       // Setup opens the island by itself, so it stays until finished or skipped.
-      if !Task.isCancelled, inside || (!menuOpen && !showingOnboarding) { expanded = inside }
+      if !Task.isCancelled, inside || (!menuOpen && !showingTour) { expanded = inside }
     }
   }
 
@@ -1578,9 +1584,41 @@ final class IslandStore {
     expanded = true
   }
 
+  /// Opens "What's new" when this version has notes not yet shown. `force` shows the running
+  /// version's notes anyway, for captures.
+  func startWhatsNewIfUnseen(force: Bool = false) {
+    let tour =
+      force
+      ? WhatsNewTour.all()
+      : WhatsNewTour(lastSeen: settings.lastSeenVersion)
+    guard let tour else {
+      // Nothing to show still marks this version seen, so a later one only shows its own.
+      if settings.lastSeenVersion != WhatsNewTour.currentVersion, !force {
+        update { $0.lastSeenVersion = WhatsNewTour.currentVersion }
+      }
+      return
+    }
+    hoverTask?.cancel()
+    showingSettings = false
+    whatsNew = tour
+    expanded = true
+    // Seen once it opens, so quitting halfway doesn't bring it back on the next launch.
+    if !force { update { $0.lastSeenVersion = WhatsNewTour.currentVersion } }
+  }
+
+  /// Done and Skip both mark this version's notes seen.
+  func finishWhatsNew() {
+    withAnimation(Motion.snappy) { whatsNew = nil }
+    update { $0.lastSeenVersion = WhatsNewTour.currentVersion }
+  }
+
   /// Finishing and skipping both end setup for good; Settings can run it again.
   func finishOnboarding() {
-    update { $0.onboardingCompleted = true }
+    // Someone just set up has nothing new to catch up on.
+    update {
+      $0.onboardingCompleted = true
+      $0.lastSeenVersion = WhatsNewTour.currentVersion
+    }
     showingOnboarding = false
     githubConnection = nil
   }

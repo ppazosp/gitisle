@@ -135,12 +135,12 @@ struct IslandView: View {
       let chrome = ExpandedIsland.chromeHeight(metrics, store: store)
       let board =
         store.activityLayout == .board && !store.showingSettings
-        && !store.showingOnboarding && store.detailsPullRequest == nil
+        && !store.showingTour && store.detailsPullRequest == nil
       let details =
         store.detailsPullRequest != nil && !store.showingSettings
-        && !store.showingOnboarding
+        && !store.showingTour
       let width =
-        store.showingSettings && !store.showingOnboarding
+        store.showingSettings && !store.showingTour
         ? metrics.settingsWidth
         : board
           ? metrics.boardWidth(columns: store.sections.count)
@@ -686,7 +686,7 @@ private struct ExpandedIsland: View {
   static let onboardingFooterHeight: CGFloat = 46
 
   static func footerHeight(_ store: IslandStore) -> CGFloat {
-    store.showingOnboarding ? onboardingFooterHeight : footerHeight
+    store.showingTour ? onboardingFooterHeight : footerHeight
   }
 
   static let activityHeight: CGFloat = 50
@@ -700,13 +700,13 @@ private struct ExpandedIsland: View {
   /// While there's a notification or anything in the inbox. Settings and setup have their own
   /// layout, without the row.
   static func showsActivity(_ store: IslandStore) -> Bool {
-    !store.showingSettings && !store.showingOnboarding
+    !store.showingSettings && !store.showingTour
       && (store.recentEvent != nil || !store.inbox.isEmpty)
   }
 
   /// State filters belong to Activity, in both layouts.
   static func showsFilterBar(_ store: IslandStore) -> Bool {
-    !store.showingSettings && !store.showingOnboarding
+    !store.showingSettings && !store.showingTour
       && store.detailsPullRequest == nil && store.sharing == nil
   }
 
@@ -720,6 +720,7 @@ private struct ExpandedIsland: View {
 
   private var contentID: String {
     if store.showingOnboarding { return "onboarding" }
+    if store.whatsNew != nil { return "whats-new" }
     if store.showingSettings { return "settings" }
     if let sharing = store.sharing { return "share-\(sharing.anchor.id)" }
     return store.detailsPullRequest.map { "pr-\($0.id)" } ?? "activity"
@@ -758,6 +759,8 @@ private struct ExpandedIsland: View {
       Group {
         if store.showingOnboarding {
           OnboardingView(store: store, contentHeight: pageHeight)
+        } else if store.whatsNew != nil {
+          WhatsNewView(store: store, contentHeight: pageHeight)
         } else if store.showingSettings {
           SettingsView(store: store, contentHeight: pageHeight)
         } else if store.sharing != nil {
@@ -774,6 +777,8 @@ private struct ExpandedIsland: View {
       Group {
         if store.showingOnboarding {
           OnboardingFooter(store: store)
+        } else if store.whatsNew != nil {
+          WhatsNewFooter(store: store)
         } else {
           footer
         }
@@ -863,6 +868,10 @@ private struct ExpandedIsland: View {
       }
       .padding(.horizontal, 28)
       .frame(height: Self.headerHeight)
+    } else if let tour = store.whatsNew {
+      WhatsNewHeader(tour: tour)
+        .padding(.horizontal, 28)
+        .frame(height: Self.headerHeight)
     } else if store.showingSettings {
       HStack(spacing: 10) {
         FooterButton(glyph: nil, systemImage: "chevron.left", label: "Back") {

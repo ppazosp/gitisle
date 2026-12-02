@@ -97,6 +97,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     {
       store.pendingDropdown = arguments[index + 1]
     }
+    // `--log <check>` opens an example check's log, by the name its row shows.
+    if let index = arguments.firstIndex(of: "--log"), arguments.count > index + 1, store.isDemo {
+      store.previewLog = arguments[index + 1]
+    }
     // `--hover <id>` shows an example PR's row and card as hovered.
     if let index = arguments.firstIndex(of: "--hover"), arguments.count > index + 1, store.isDemo {
       store.previewHover = arguments[index + 1]
@@ -282,7 +286,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // New installs start with setup; `--onboarding [step]` previews it.
     if !store.isDemo && !store.settings.onboardingCompleted {
       store.startOnboarding()
-    } else if let index = arguments.firstIndex(of: "--onboarding") {
+    } else if !store.isDemo {
+      // After an update, what's new since the version last seen, once.
+      store.startWhatsNewIfUnseen()
+    }
+    // `--whats-new [page]` shows this release's notes, at a page from 1.
+    if let index = arguments.firstIndex(of: "--whats-new") {
+      store.startWhatsNewIfUnseen(force: true)
+      if arguments.count > index + 1, let page = Int(arguments[index + 1]) {
+        let count = store.whatsNew?.pages.count ?? 1
+        store.whatsNew?.index = max(0, min(page - 1, count - 1))
+      }
+    }
+    if let index = arguments.firstIndex(of: "--onboarding") {
       store.startOnboarding()
       if arguments.count > index + 1, let step = OnboardingStep(name: arguments[index + 1]) {
         store.onboardingStep = step
