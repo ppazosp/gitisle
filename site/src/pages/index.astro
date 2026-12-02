@@ -29,7 +29,7 @@ const steps = [
   <main id="top" class="page">
     <section class="notch" data-notch aria-labelledby="hero-title">
       <div class="copy">
-        <img class="logo" src="/app-icon.png" alt="GitIsle" width="88" height="88" data-intro />
+        <span class="logo" data-intro><img src="/app-icon.png" alt="GitIsle" width="88" height="88" /></span>
         <h1 id="hero-title">Your pull requests,<br />in the notch.</h1>
         <p class="sub" data-intro>
           GitIsle turns your MacBook's notch into a live view of GitHub. It stays invisible until something
@@ -174,10 +174,25 @@ const steps = [
     color: var(--written-soft);
     text-shadow: 0 1px 0 rgba(255, 250, 230, 0.6);
   }
+  /* Half buried: the icon sits in a hollow in the sand, shaded along its top and lit along
+     its bottom lip, rather than floating over it. */
   .logo {
+    align-self: flex-start;
+    display: block;
+    padding: 7px;
+    border-radius: 28px;
+    background: rgba(140, 105, 50, 0.14);
+    box-shadow:
+      inset 0 4px 8px rgba(100, 70, 25, 0.35),
+      inset 0 -2px 0 rgba(255, 250, 230, 0.55),
+      0 1px 0 rgba(255, 250, 230, 0.7);
+  }
+  .logo img {
+    display: block;
     width: 88px;
     height: 88px;
-    filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.5));
+    /* A little sand settled on its edge. */
+    filter: drop-shadow(0 -1px 1px rgba(90, 60, 20, 0.35));
   }
   /* As wide as the install command; Download and Star share that width. */
   .actions {

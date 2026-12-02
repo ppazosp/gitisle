@@ -61,8 +61,7 @@ const states = [
 
 <style>
   /* Hangs from the top edge of its column, centred. GSAP animates its width, height, radius
-     and scale; at rest it's exactly the notch. A faint edge sets it apart from the black
-     around it, so it reads as the app's island opening. */
+     and scale; at rest it's exactly the notch, black on the sand. */
   .island {
     --r: 10px;
     --ear: 0;
@@ -83,11 +82,10 @@ const states = [
     overflow: hidden;
     background: #000;
     border-radius: 0 0 var(--r) var(--r);
+    /* A soft shadow on the sand, warm rather than black, close under it. */
     box-shadow:
-      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
-      inset 1px 0 0 rgba(255, 255, 255, 0.06),
-      inset -1px 0 0 rgba(255, 255, 255, 0.06),
-      0 24px 60px rgba(0, 0, 0, 0.6);
+      0 2px 4px rgba(90, 60, 20, 0.18),
+      0 10px 24px rgba(90, 60, 20, 0.16);
   }
   .island-body img {
     position: absolute;
