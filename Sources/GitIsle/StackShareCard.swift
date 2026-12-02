@@ -153,44 +153,91 @@ struct StackShareCard: View {
     }
   }
 
-  /// The PRs as a grid of numbers: the merged mark, "#425" and its lines, no titles, so up to
-  /// fifteen fit; past that, the last cell says how many more. The card's own title says what
-  /// they add up to.
+  /// The most PRs a card lists; past that, the last tile says how many more.
+  static let maxTiles = 24
+
+  /// How tiles lay out for a number of PRs: fewer PRs get bigger tiles that also carry the
+  /// title, more get smaller ones with the number and lines only.
+  struct TileStyle {
+    let columns: Int
+    /// Title lines a tile shows; none in the compact styles.
+    let titleLines: Int
+    let numberSize: CGFloat
+    let titleSize: CGFloat
+    let linesSize: CGFloat
+
+    static func forCount(_ count: Int) -> TileStyle {
+      switch count {
+      case ...1: TileStyle(columns: 1, titleLines: 2, numberSize: 54, titleSize: 44, linesSize: 34)
+      case 2: TileStyle(columns: 2, titleLines: 3, numberSize: 44, titleSize: 30, linesSize: 28)
+      case 3...4: TileStyle(columns: 2, titleLines: 1, numberSize: 34, titleSize: 24, linesSize: 24)
+      case 5...9: TileStyle(columns: 3, titleLines: 0, numberSize: 32, titleSize: 0, linesSize: 23)
+      case 10...15:
+        TileStyle(columns: 3, titleLines: 0, numberSize: 26, titleSize: 0, linesSize: 21)
+      default: TileStyle(columns: 4, titleLines: 0, numberSize: 22, titleSize: 0, linesSize: 17)
+      }
+    }
+  }
+
+  /// The PRs as tiles, sized by how many there are, up to `maxTiles`.
   private var grid: some View {
-    let limit = 15
-    let overflow = pullRequests.count > limit
-    let shown = Array(pullRequests.prefix(overflow ? limit - 1 : limit))
+    let overflow = pullRequests.count > Self.maxTiles
+    let shown = Array(pullRequests.prefix(overflow ? Self.maxTiles - 1 : Self.maxTiles))
     let cells = shown.count + (overflow ? 1 : 0)
-    let columns = cells <= 4 ? 2 : 3
-    let rowsPerColumn = max(1, Int((Double(cells) / Double(columns)).rounded(.up)))
-    let height = min(100, Self.listHeight / CGFloat(rowsPerColumn))
-    // Larger when there are few, so a short list still fills the notch.
-    let scale: CGFloat = height >= 90 ? 1.3 : height >= 70 ? 1.12 : 1
+    let style = TileStyle.forCount(cells)
+    let rows = max(1, Int((Double(cells) / Double(style.columns)).rounded(.up)))
+    let gap: CGFloat = style.columns >= 4 ? 10 : 14
+    let height = (Self.listHeight - gap * CGFloat(rows - 1)) / CGFloat(rows)
     return LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: columns),
-      alignment: .leading, spacing: 0
+      columns: Array(repeating: GridItem(.flexible(), spacing: gap + 8), count: style.columns),
+      alignment: .leading, spacing: gap
     ) {
       ForEach(shown, id: \.id) { pr in
-        HStack(spacing: 12 * scale) {
-          GlyphView(glyph: .merge, size: 22 * scale).foregroundStyle(Palette.merged)
-          Text(verbatim: "#\(pr.number)").font(.system(size: 26 * scale, weight: .semibold))
-            .monospacedDigit().fixedSize()
-          Spacer(minLength: 6)
-          lines(pr, size: 21 * scale)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: height - 12, alignment: .leading)
-        .background(
-          RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.05))
-        )
-        .frame(height: height)
+        tile(pr, style: style).frame(height: height)
       }
       if overflow {
         Text("+\(pullRequests.count - shown.count) more")
-          .font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-          .frame(maxWidth: .infinity, minHeight: height, alignment: .center)
+          .font(.system(size: style.numberSize * 0.8, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.55))
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .frame(height: height)
       }
     }
+  }
+
+  @ViewBuilder private func tile(_ pr: PullRequest, style: TileStyle) -> some View {
+    let shape = RoundedRectangle(cornerRadius: style.columns >= 4 ? 12 : 18, style: .continuous)
+    Group {
+      if style.titleLines > 0 {
+        // Number and lines on top, the title under them.
+        VStack(alignment: .leading, spacing: 10) {
+          HStack(spacing: 12) {
+            GlyphView(glyph: .merge, size: style.numberSize * 0.72)
+              .foregroundStyle(Palette.merged)
+            Text(verbatim: "#\(pr.number)").font(.system(size: style.numberSize, weight: .bold))
+              .monospacedDigit().fixedSize()
+            Spacer(minLength: 8)
+            lines(pr, size: style.linesSize)
+          }
+          Text(pr.title).font(.system(size: style.titleSize, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.88)).lineLimit(style.titleLines)
+            .multilineTextAlignment(.leading)
+          Spacer(minLength: 0)
+        }
+        .padding(style.columns == 1 ? 34 : 24)
+      } else {
+        HStack(spacing: style.numberSize * 0.4) {
+          GlyphView(glyph: .merge, size: style.numberSize * 0.8).foregroundStyle(Palette.merged)
+          Text(verbatim: "#\(pr.number)").font(.system(size: style.numberSize, weight: .semibold))
+            .monospacedDigit().fixedSize()
+          Spacer(minLength: 4)
+          lines(pr, size: style.linesSize)
+        }
+        .padding(.horizontal, style.columns >= 4 ? 12 : 16)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .background(shape.fill(.white.opacity(0.05)))
   }
 
   /// Each PR down a line of merge marks, oldest at the top, with when it merged.
@@ -236,11 +283,15 @@ struct StackShareCard: View {
   /// "+342 −61" for a row, compact.
   @ViewBuilder private func lines(_ pr: PullRequest, size: CGFloat) -> some View {
     if let added = pr.additions, let removed = pr.deletions {
-      HStack(spacing: 6) {
+      HStack(spacing: size * 0.3) {
         Text("+\(ShareCard.count(added))").foregroundStyle(Palette.open)
-        Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
+        if removed > 0 {
+          Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
+        }
       }
-      .font(.system(size: size, weight: .medium)).monospacedDigit().fixedSize()
+      .font(.system(size: size, weight: .medium)).monospacedDigit()
+      // Large counts shrink to fit their tile rather than spill into the next.
+      .lineLimit(1).minimumScaleFactor(0.55)
     }
   }
 
@@ -261,19 +312,38 @@ struct StackShareCard: View {
     }
   }
 
-  /// The lines added and removed across every PR on the card, over the sea at the bottom
-  /// right.
+  /// Over the sea: when the work ran, first merge to last, on the left; the lines added and
+  /// removed across every PR, in their colours, on the right.
   private var footer: some View {
     let added = pullRequests.compactMap(\.additions).reduce(0, +)
     let removed = pullRequests.compactMap(\.deletions).reduce(0, +)
-    return HStack(spacing: 14) {
+    let shadow = Color(red: 0.03, green: 0.16, blue: 0.32).opacity(0.75)
+    return HStack(alignment: .lastTextBaseline, spacing: 14) {
+      if let span {
+        Text(span).font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
+      }
       Spacer()
-      Text("+\(ShareCard.count(added))")
-      Text("−\(ShareCard.count(removed))")
-      Text("lines").font(.system(size: 22, weight: .semibold)).opacity(0.8)
+      Text("+\(ShareCard.count(added))").foregroundStyle(Color(red: 0.55, green: 0.95, blue: 0.6))
+      Text("−\(ShareCard.count(removed))").foregroundStyle(Color(red: 1, green: 0.62, blue: 0.6))
+      Text("lines").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
     }
-    .font(.system(size: 30, weight: .bold)).monospacedDigit()
-    .shadow(color: Color(red: 0.05, green: 0.22, blue: 0.4).opacity(0.6), radius: 6, y: 2)
+    .font(.system(size: 30, weight: .heavy)).monospacedDigit()
+    .shadow(color: shadow, radius: 5, y: 2)
+  }
+
+  /// "Nov 20 – Dec 1 · 12 days", from the first merge to the last; one date for a single day.
+  private var span: String? {
+    let dates = pullRequests.compactMap(\.mergedAt).sorted()
+    guard let first = dates.first, let last = dates.last else { return nil }
+    let day = Date.FormatStyle().month(.abbreviated).day().locale(Locale(identifier: "en_US"))
+    let calendar = Calendar.current
+    let days =
+      (calendar.dateComponents(
+        [.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)
+      ).day ?? 0)
+      + 1
+    if days <= 1 { return first.formatted(day) }
+    return "\(first.formatted(day)) – \(last.formatted(day)) · \(days) days"
   }
 
   /// The card as a PNG, at twice its size.
