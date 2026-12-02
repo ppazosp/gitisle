@@ -531,6 +531,7 @@ struct SectionHeader: View {
 struct HintModifier: ViewModifier {
   let text: String
   @Environment(IslandStore.self) private var store: IslandStore?
+  @Environment(\.inDropdown) private var inDropdown
   /// Where the control is, kept outside SwiftUI's state: it moves on every frame of a scroll,
   /// and redrawing each control with a hint on each of those frames makes scrolling stutter.
   @State private var place = Place()
@@ -554,8 +555,8 @@ struct HintModifier: ViewModifier {
       .task(id: hovering) {
         guard hovering else { return }
         do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
-        guard hovering, place.frame != .zero else { return }
-        store?.showHint(text, at: place.frame)
+        guard hovering, !text.isEmpty, place.frame != .zero else { return }
+        store?.showHint(text, at: place.frame, inDropdown: inDropdown)
       }
       // A click acts, so the hint has done its job.
       .simultaneousGesture(TapGesture().onEnded { store?.hideHint(text) })
@@ -565,7 +566,7 @@ struct HintModifier: ViewModifier {
 }
 
 extension View {
-  /// Hover text for a control, drawn by the island.
+  /// Hover text for a control, drawn by the island; none when it's empty.
   func hint(_ text: String) -> some View { modifier(HintModifier(text: text)) }
 }
 
@@ -613,5 +614,26 @@ struct HintLayer: View {
       }
     }
     .animation(.easeOut(duration: 0.18), value: store.hint)
+  }
+}
+
+/// The island's own buttons: system prominent buttons turn grey in a panel that isn't the
+/// active window, which the island never is.
+struct IslandButtonStyle: ButtonStyle {
+  let prominent: Bool
+  /// A colour for the button's text and a faint fill of it, as the island's tinted chips have.
+  var tint: Color?
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: 12, weight: .semibold))
+      .foregroundStyle(tint ?? (prominent ? .black : .white.opacity(0.85)))
+      .padding(.horizontal, 14).padding(.vertical, 6)
+      .background(
+        Capsule().fill(tint?.opacity(0.18) ?? (prominent ? .white : .white.opacity(0.1)))
+      )
+      .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
+      .contentShape(Capsule())
   }
 }

@@ -22,6 +22,8 @@ struct Dropdown {
     var enabled = true
     /// Acts only once held down, filling with its tint, for what can't be undone.
     var holdToConfirm = false
+    /// Said on hover, such as why the row can't be chosen.
+    var hint: String?
     let action: () -> Void
   }
 
@@ -80,6 +82,8 @@ extension EnvironmentValues {
   /// The dropdown this control opens is open, so its label keeps its hover look, as a
   /// selected control does.
   @Entry var dropdownOpen = false
+  /// Inside an open dropdown, whose rows' hints show though other hints wait for it to close.
+  @Entry var inDropdown = false
 }
 
 /// A plain button that doesn't dim while pressed, for controls whose label shows their own
@@ -184,17 +188,20 @@ struct DropdownMenu: View {
               Text(detail).monospacedDigit().foregroundStyle(.white.opacity(0.4))
             }
           } action: {
+            // A row that's off stays hoverable, for its hint, but does nothing.
+            guard item.enabled else { return }
             close()
             item.action()
           }
           // Every row as wide as the widest, so highlights and checkmarks line up.
           .frame(maxWidth: .infinity)
-          .disabled(!item.enabled)
           .opacity(item.enabled ? 1 : 0.4)
+          .hint(item.hint ?? "")
         }
       }
     }
     .padding(Dropdown.padding)
+    .environment(\.inDropdown, true)
     .fixedSize()
     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.popover))
     .overlay(

@@ -707,7 +707,7 @@ private struct ExpandedIsland: View {
   /// State filters belong to Activity, in both layouts.
   static func showsFilterBar(_ store: IslandStore) -> Bool {
     !store.showingSettings && !store.showingOnboarding
-      && store.detailsPullRequest == nil
+      && store.detailsPullRequest == nil && store.sharing == nil
   }
 
   /// Clears the notch, with the live bar beside it. A notch leaves room for the bar either way,
@@ -721,6 +721,7 @@ private struct ExpandedIsland: View {
   private var contentID: String {
     if store.showingOnboarding { return "onboarding" }
     if store.showingSettings { return "settings" }
+    if let sharing = store.sharing { return "share-\(sharing.anchor.id)" }
     return store.detailsPullRequest.map { "pr-\($0.id)" } ?? "activity"
   }
 
@@ -759,6 +760,8 @@ private struct ExpandedIsland: View {
           OnboardingView(store: store, contentHeight: pageHeight)
         } else if store.showingSettings {
           SettingsView(store: store, contentHeight: pageHeight)
+        } else if store.sharing != nil {
+          ShareView(store: store, contentHeight: pageHeight)
         } else if let pr = store.detailsPullRequest {
           PRDetailsView(store: store, pr: pr, contentHeight: pageHeight)
         } else {
@@ -867,6 +870,22 @@ private struct ExpandedIsland: View {
         }
         Text("Settings").font(.system(size: 14, weight: .semibold))
         Spacer()
+      }
+      .padding(.horizontal, 22)
+      .frame(height: Self.headerHeight)
+    } else if let sharing = store.sharing {
+      HStack(spacing: 10) {
+        FooterButton(glyph: nil, systemImage: "chevron.left", label: "Back") { store.shareBack() }
+        Text(sharing.heading).font(.system(size: 14, weight: .semibold))
+        Spacer()
+        RepoAvatar(url: sharing.anchor.ownerAvatar, size: 18)
+        let owner = sharing.anchor.repository.split(separator: "/").first.map { "\($0)/" } ?? ""
+        let name =
+          sharing.anchor.repository.split(separator: "/").last.map(String.init)
+          ?? sharing.anchor.repository
+        (Text(verbatim: owner).foregroundStyle(.white.opacity(0.5)) + Text(verbatim: name))
+          .font(.system(size: 13, weight: .medium)).lineLimit(1)
+        FooterButton(glyph: nil, systemImage: "xmark", label: "Close") { store.closeSharing() }
       }
       .padding(.horizontal, 22)
       .frame(height: Self.headerHeight)
@@ -1312,44 +1331,49 @@ struct FooterButton: View {
   }
 }
 
-/// Opens the system share menu for a PR's share card and link.
+/// Shares a PR: its own card, a card of a group of merged PRs from its repository, or its
+/// link.
 private struct ShareButton: View {
   let store: IslandStore
   let pr: PullRequest
-  @State private var anchor = ViewAnchor()
 
   var body: some View {
-    FooterButton(glyph: nil, systemImage: "square.and.arrow.up", label: "Share") {
-      Task { await share() }
+    DropdownButton(id: "pr-share-\(pr.id)", maxWidth: 300, trailing: true) {
+      [
+        Dropdown.Section(
+          id: "card", title: nil,
+          items: [
+            Dropdown.Item(id: "one", title: "Share this PR", systemImage: "rectangle") {
+              store.startSharing(pr, several: false)
+            },
+            Dropdown.Item(
+              id: "group", title: "Share group", systemImage: "rectangle.stack",
+              enabled: pr.mergedAt != nil,
+              hint: pr.mergedAt == nil ? "Only merged PRs can be shared as a group" : nil
+            ) {
+              store.startSharing(pr, several: true)
+            },
+          ]),
+        Dropdown.Section(
+          id: "more", title: nil,
+          items: [
+            Dropdown.Item(id: "link", title: "Copy link", systemImage: "link") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(pr.url.absoluteString, forType: .string)
+            }
+          ]),
+      ]
+    } label: {
+      WhenOpen { open in
+        Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .semibold))
+          .frame(width: 30, height: 28)
+          .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.08 : 0)))
+          .foregroundStyle(.white.opacity(open ? 0.9 : 0.55))
+      }
     }
-    .background(AnchorView(anchor: anchor))
+    .hint("Share")
+    .accessibilityLabel("Share")
   }
-
-  private func share() async {
-    var items: [Any] = [pr.url]
-    // The share menu ignores an image next to a link, but takes an image file.
-    if let file = await store.shareCardFile(for: pr) { items.insert(file, at: 0) }
-    guard let view = anchor.view else { return }
-    NSSharingServicePicker(items: items).show(
-      relativeTo: view.bounds, of: view, preferredEdge: .minY)
-  }
-}
-
-/// The view a share menu opens from.
-@MainActor private final class ViewAnchor {
-  weak var view: NSView?
-}
-
-private struct AnchorView: NSViewRepresentable {
-  let anchor: ViewAnchor
-
-  func makeNSView(context: Context) -> NSView {
-    let view = NSView()
-    anchor.view = view
-    return view
-  }
-
-  func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
 }
 
 /// Opens the PR's preview deploy. A dot shows its state: green ready, amber building, red

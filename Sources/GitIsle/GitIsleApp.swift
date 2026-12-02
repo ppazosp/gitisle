@@ -13,6 +13,8 @@ import UserNotifications
       CommandLine.arguments.contains("--demo") || CommandLine.arguments.contains("--snapshot")
       || CommandLine.arguments.contains("--banner") || CommandLine.arguments.contains("--event")
       || CommandLine.arguments.contains("--story") || CommandLine.arguments.contains("--share-card")
+      || CommandLine.arguments.contains("--share-cards")
+      || CommandLine.arguments.contains("--share-cards-json")
       || CommandLine.arguments.contains("--showcase") || CommandLine.arguments.contains("--tour")
     let model = IslandStore(demo: demo)
     _store = State(initialValue: model)
@@ -29,6 +31,12 @@ import UserNotifications
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+  /// Example data only: titles for the extra PRs a long share card shows.
+  static let morePullRequestTitles = [
+    "Retry webhooks with backoff", "Dark mode for the dashboard", "Trim the bundle by 40%",
+    "Paginate the audit log", "Fix flaky login test", "Cache avatars on disk",
+  ]
+
   var store: IslandStore?
   var island: IslandPanelController?
   private var settingsObserver: NSObjectProtocol?
@@ -108,6 +116,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } catch { exit(1) }
       }
       return
+    }
+    // `--share-cards-json <in.json> <out.png>` writes a card for the PRs a JSON file lists
+    // (number, title, repository, additions, deletions, mergedAt), to try it on real work.
+    if let index = arguments.firstIndex(of: "--share-cards-json"), arguments.count > index + 2 {
+      struct Entry: Decodable {
+        let number: Int
+        let title: String
+        let repository: String
+        let additions: Int
+        let deletions: Int
+        let mergedAt: String?
+        var author: String?
+        var createdAt: String?
+        var changedFiles: Int?
+      }
+      guard let data = FileManager.default.contents(atPath: arguments[index + 1]),
+        let entries = try? JSONDecoder().decode([Entry].self, from: data)
+      else { exit(1) }
+      let prs = entries.map { entry in
+        PullRequest(
+          id: "\(entry.repository)#\(entry.number)", number: entry.number,
+          repository: entry.repository, title: entry.title,
+          url: URL(string: "https://github.com/\(entry.repository)/pull/\(entry.number)")!,
+          state: "MERGED", mergedAt: entry.mergedAt.flatMap(Dates.parse),
+          additions: entry.additions, deletions: entry.deletions)
+      }
+      let environment = ProcessInfo.processInfo.environment
+      var images: [String: NSImage] = [:]
+      if let path = environment["GITISLE_CARD_AVATAR"], let image = NSImage(contentsOfFile: path) {
+        for pr in prs { images[pr.repository] = image }
+      }
+      // One entry renders the single PR's card, as sharing one PR does.
+      if prs.count == 1, let entry = entries.first {
+        var pr = prs[0]
+        pr.author = entry.author
+        pr.createdAt = entry.createdAt.flatMap(Dates.parse)
+        let details = PullRequestDetails(
+          id: pr.id, author: entry.author, createdAt: pr.createdAt, additions: entry.additions,
+          deletions: entry.deletions, changedFiles: entry.changedFiles ?? 0)
+        let single = ShareCard(
+          pr: pr, details: details, repoImage: images.values.first,
+          authorImage: environment["GITISLE_CARD_AUTHOR_AVATAR"].flatMap(
+            NSImage.init(contentsOfFile:)))
+        guard let png = single.png() else { exit(1) }
+        try? png.write(to: URL(fileURLWithPath: arguments[index + 2]))
+        exit(0)
+      }
+      let card = StackShareCard(
+        pullRequests: prs, headline: environment["GITISLE_CARD_TITLE"],
+        repoImage: images.values.first, author: environment["GITISLE_CARD_AUTHOR"],
+        authorImage: environment["GITISLE_CARD_AUTHOR_AVATAR"].flatMap(
+          NSImage.init(contentsOfFile:)),
+        filesTouched: environment["GITISLE_CARD_FILES"].flatMap { Int($0) })
+      guard let png = card.png() else { exit(1) }
+      do {
+        try png.write(to: URL(fileURLWithPath: arguments[index + 2]))
+        exit(0)
+      } catch { exit(1) }
+    }
+    // `--share-cards <id,id,…> <file>` writes several example PRs' card and quits.
+    if let index = arguments.firstIndex(of: "--share-cards"), arguments.count > index + 2,
+      store.isDemo
+    {
+      let ids = arguments[index + 1].split(separator: ",").map(String.init)
+      // Example data has one merged PR; the card shows merged ones, so these merge in turn.
+      let prs = ids.enumerated().compactMap { offset, id -> PullRequest? in
+        guard var pr = store.github?.pullRequests.first(where: { $0.id == id }) else { return nil }
+        // A repeated example stands in for another PR, so a card can show more than six.
+        if ids.prefix(offset).contains(id) {
+          pr.id = "\(id)-\(offset)"
+          pr.number += 20 + offset
+          pr.title = Self.morePullRequestTitles[offset % Self.morePullRequestTitles.count]
+        }
+        pr.state = "MERGED"
+        pr.mergedAt = Date().addingTimeInterval(-Double(ids.count - offset) * 86_400)
+        return pr
+      }
+      let url = URL(fileURLWithPath: arguments[index + 2])
+      let environment = ProcessInfo.processInfo.environment
+      let card = StackShareCard(pullRequests: prs, headline: environment["GITISLE_CARD_TITLE"])
+      guard let png = card.png() else { exit(1) }
+      do {
+        try png.write(to: url)
+        print("Share card: \(url.path)")
+        exit(0)
+      } catch { exit(1) }
+    }
+    // `--share <id> [several] [card]` opens an example PR's share page: its card, or the
+    // picker of merged PRs, or their card.
+    if let index = arguments.firstIndex(of: "--share"), arguments.count > index + 1, store.isDemo,
+      let pr = store.github?.pullRequests.first(where: { $0.id == arguments[index + 1] })
+    {
+      store.startSharing(pr, several: arguments.contains("several"))
+      if arguments.contains("card") {
+        Task {
+          try? await Task.sleep(for: .milliseconds(300))
+          store.sharing?.picked.formUnion(
+            store.sharing?.candidates?.prefix(5).map(\.id) ?? [])
+          store.sharing?.title = ProcessInfo.processInfo.environment["GITISLE_CARD_TITLE"] ?? ""
+          store.shareNext()
+        }
+      }
     }
     // `--details <id>` opens an example PR's page, for example `--details demo2`.
     if let index = arguments.firstIndex(of: "--details"), arguments.count > index + 1, store.isDemo,

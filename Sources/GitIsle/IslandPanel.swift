@@ -199,6 +199,8 @@ final class IslandPanel: NSPanel {
           withAnimation(Motion.snappy) { self?.store.dropdown = nil }
         } else if self?.store.repositoryPickerOpen == true {
           withAnimation(Motion.snappy) { self?.store.repositoryPickerOpen = false }
+        } else if self?.store.sharing != nil {
+          self?.store.shareBack()
         } else if self?.store.openFilePath != nil {
           withAnimation(Motion.snappy) { self?.store.closeFile() }
         } else if self?.store.detailsID != nil {
