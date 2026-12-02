@@ -122,10 +122,7 @@ if (demo && island) {
     });
   };
 
-  // The carousel's parts: one per caption, in order.
-  const parts = [...new Set(states.map((state) => state.caption).filter(Boolean))] as string[];
   const carousel = demo.querySelector<HTMLElement>('[data-carousel]');
-  const count = carousel?.querySelector<HTMLElement>('[data-count]');
 
   if (still) {
     // Without motion, the island shows the board, the view with the most in it.
@@ -166,8 +163,8 @@ if (demo && island) {
       at += state.hold;
     });
 
-    // Back and on, like the live bar in the app: jump to the start of a part and keep
-    // playing from there.
+    // The dots: the current part's dot is a bar that fills until the next part; a dot jumps
+    // to its part, landing just before it opens, and the loop plays on from there.
     const current = () => {
       const time = tl.time();
       let index = 0;
@@ -176,26 +173,25 @@ if (demo && island) {
       });
       return index;
     };
-    const go = (index: number) => {
-      const target = (index + starts.length) % starts.length;
-      // Land just before the part opens, so it opens as it does when it plays.
-      tl.play(Math.max(0, starts[target] - 0.01), false);
-    };
-    if (carousel && count && starts.length === parts.length) {
+    const dots = [...(carousel?.querySelectorAll<HTMLButtonElement>('[data-dot]') ?? [])];
+    if (carousel && dots.length === starts.length) {
       carousel.hidden = false;
-      carousel.querySelector('[data-prev]')?.addEventListener('click', () => {
-        // Back from the start of a part goes to the part before; from later in it, to its start.
-        const index = current();
-        go(tl.time() - starts[index] < 0.8 ? index - 1 : index);
-      });
-      carousel.querySelector('[data-next]')?.addEventListener('click', () => go(current() + 1));
+      dots.forEach((dot, index) =>
+        dot.addEventListener('click', () => tl.play(Math.max(0, starts[index] - 0.01), false)),
+      );
       let last = -1;
       tl.eventCallback('onUpdate', () => {
         const index = current();
+        const end = starts[index + 1] ?? tl.duration();
+        const progress = Math.min(1, Math.max(0, (tl.time() - starts[index]) / (end - starts[index])));
         if (index !== last) {
+          dots.forEach((dot, i) => {
+            dot.classList.toggle('is-current', i === index);
+            dot.setAttribute('aria-current', i === index ? 'true' : 'false');
+          });
           last = index;
-          count.textContent = `${index + 1}/${starts.length}`;
         }
+        dots[index].style.setProperty('--p', progress.toFixed(3));
       });
     }
     // Rescale when the window changes; stop when nobody's looking.

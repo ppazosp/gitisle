@@ -57,15 +57,16 @@ const steps = [
             ))
           }
         </div>
-        <!-- Like the island's own live bar: back, where it is, and on. It also plays by itself. -->
-        <div class="carousel" data-carousel hidden>
-          <button type="button" data-prev aria-label="Previous">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
-          </button>
-          <span class="count" data-count>1/{steps.length}</span>
-          <button type="button" data-next aria-label="Next">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
-          </button>
+        <!-- The app's page dots: the current one is a bar that fills until the next part. Each
+             dot jumps to its part; the loop plays on from there. -->
+        <div class="dots" data-carousel hidden>
+          {
+            steps.map((s, i) => (
+              <button type="button" class="dot" data-dot={i} aria-label={s.title}>
+                <span class="dot-fill" />
+              </button>
+            ))
+          }
         </div>
       </div>
     </section>
@@ -208,49 +209,56 @@ const steps = [
     color: var(--muted);
   }
 
-  .carousel {
+  .dots {
     position: absolute;
     left: 50%;
-    bottom: 32px;
+    bottom: 40px;
     display: flex;
     align-items: center;
     gap: 6px;
     transform: translateX(-50%);
   }
-  .carousel[hidden] {
+  .dots[hidden] {
     display: none;
   }
-  .carousel button {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
+  /* A dot, as in the app's setup and What's new: the current one grows into a bar. */
+  .dot {
+    --p: 0;
+    position: relative;
+    width: 6px;
+    height: 6px;
+    padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.8);
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.22);
     cursor: pointer;
-    transition: background-color 0.2s;
+    transition:
+      width 0.35s cubic-bezier(0.3, 1.2, 0.5, 1),
+      background-color 0.2s;
   }
-  .carousel button:hover {
-    background: rgba(255, 255, 255, 0.18);
-    color: #fff;
+  .dot::before {
+    /* A bigger target than the dot itself. */
+    content: '';
+    position: absolute;
+    inset: -8px -3px;
   }
-  .carousel svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .dot:hover {
+    background: rgba(255, 255, 255, 0.45);
   }
-  .count {
-    min-width: 44px;
-    text-align: center;
-    font-family: var(--mono);
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.55);
+  .dot.is-current {
+    width: 32px;
+  }
+  /* The bar fills with the time left on this part. */
+  .dot-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--p) * 100%);
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.9);
+  }
+  .dot:not(.is-current) .dot-fill {
+    width: 0;
   }
 
   /* On the sea, under the island. */
