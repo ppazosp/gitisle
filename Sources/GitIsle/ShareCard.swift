@@ -13,10 +13,6 @@ struct ShareCard: View {
   var authorImage: NSImage?
 
   static let size = CGSize(width: 1200, height: 630)
-  /// The palm tree without the icon's backing, which the app bundle carries; builds run
-  /// outside the bundle use the app icon.
-  @MainActor static let logo =
-    Bundle.main.image(forResource: "Logo") ?? NSApp.applicationIconImage ?? NSImage()
 
   /// "5,159": the card is posted for anyone to read, so it doesn't follow this Mac's locale.
   static func count(_ value: Int) -> String {

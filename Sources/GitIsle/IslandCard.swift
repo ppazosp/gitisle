@@ -78,21 +78,13 @@ struct IslandCard: View {
             }
           }
           Spacer(minLength: 0)
-          // The work is GitHub's: its mark in the notch. GitIsle signs the card in the sea.
+          // The work is GitHub's: its mark signs the card.
           GlyphView(glyph: .github, size: 60).foregroundStyle(.white.opacity(0.9))
         }
       }
       .padding(.horizontal, 52).padding(.top, 44).padding(.bottom, 40)
       .frame(width: Self.notch.width, height: Self.notch.height, alignment: .topLeading)
       .offset(x: Self.notch.minX)
-      HStack(spacing: 12) {
-        Image(nsImage: ShareCard.logo).resizable().interpolation(.high)
-          .aspectRatio(contentMode: .fit).frame(width: 56, height: 56)
-        Text("GitIsle").font(.system(size: 34, weight: .semibold))
-      }
-      .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-      .padding(.leading, 36).padding(.bottom, 16)
-      .frame(width: Self.size.width, height: Self.size.height, alignment: .bottomLeading)
     }
     .foregroundStyle(.white)
     .frame(width: Self.size.width, height: Self.size.height)
