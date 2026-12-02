@@ -152,6 +152,8 @@ final class IslandStore {
   @ObservationIgnored private var patchPages: [String: Set<Int>] = [:]
   private(set) var patchError: String?
   @ObservationIgnored private var patchTask: Task<Void, Never>?
+  /// The diff page being read, as "key#page", so opening another file on it doesn't restart it.
+  @ObservationIgnored private var patchReading: String?
   /// Pages read so far, by PR ID; an open page keeps its own fresh.
   private(set) var pullRequestDetails: [String: PullRequestDetails] = [:] {
     didSet {
@@ -722,9 +724,14 @@ final class IslandStore {
       patchPages[key, default: []].insert(page)
       return
     }
+    // Another file on the page being read already: that read brings this one too.
+    let request = "\(key)#\(page)"
+    guard patchReading != request else { return }
     patchTask?.cancel()
+    patchReading = request
     patchTask = Task { [weak self] in
       guard let self else { return }
+      defer { if patchReading == request { patchReading = nil } }
       do {
         let patches = try await githubService.patches(
           repository: pr.repository, number: pr.number, page: page)
@@ -732,6 +739,7 @@ final class IslandStore {
         filePatches[key, default: [:]].merge(patches) { _, new in new }
         patchPages[key, default: []].insert(page)
       } catch {
+        guard !Task.isCancelled else { return }
         if openFilePath == path { patchError = error.localizedDescription }
       }
     }
@@ -743,6 +751,7 @@ final class IslandStore {
 
   func closeFile() {
     patchTask?.cancel()
+    patchReading = nil
     openFilePath = nil
     patchError = nil
   }
@@ -781,8 +790,13 @@ final class IslandStore {
       if let self, let pr = detailsPullRequest, pr.id == id,
         let last = pullRequestDetails[id]?.fetchedAt
       {
-        let delay = PullRequestDetails.refetchDelay(
-          fetchedAt: last, interval: detailsRefreshInterval(pr))
+        guard let interval = detailsRefreshInterval(pr) else {
+          // A merged or closed page read in the last 10 minutes is still right; older, it's read
+          // once more below.
+          if Date().timeIntervalSince(last) < 600 { return }
+          return await readDetailsOnce(id)
+        }
+        let delay = PullRequestDetails.refetchDelay(fetchedAt: last, interval: interval)
         if delay > 0 {
           do { try await Task.sleep(for: .seconds(delay)) } catch { return }
         }
@@ -805,15 +819,31 @@ final class IslandStore {
           if pullRequestDetails[id] == nil { detailsError = error.localizedDescription }
         }
         await pace()
-        do { try await Task.sleep(for: .seconds(detailsRefreshInterval(pr))) } catch { return }
+        // A merged or closed PR's page is read once; it barely changes after that.
+        guard let interval = detailsRefreshInterval(pr) else { return }
+        do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       }
     }
   }
 
-  /// How often an open page reads its PR again: as the active refresh setting for an open PR,
-  /// never faster than 10 seconds, and once a minute for a closed or merged one.
-  private func detailsRefreshInterval(_ pr: PullRequest) -> TimeInterval {
-    pr.isActive() ? max(settings.activeRefreshSeconds, 10) : 60
+  /// Reads a merged or closed PR's page once, while it's still the one open.
+  private func readDetailsOnce(_ id: String) async {
+    guard let pr = detailsPullRequest, pr.id == id,
+      let details = try? await githubService.details(of: pr, comments: 10),
+      detailsID == id
+    else { return }
+    pullRequestDetails[id] = details
+  }
+
+  /// How often an open page reads its PR again: as the active refresh setting while checks run
+  /// or it merges, never faster than 10 seconds; every 30 seconds after a recent change; once a
+  /// minute for a quiet open PR; and not again for a merged or closed one.
+  private func detailsRefreshInterval(_ pr: PullRequest) -> TimeInterval? {
+    switch pr.refreshPace() {
+    case .fast: max(settings.activeRefreshSeconds, 10)
+    case .steady: 30
+    case nil: pr.state == "OPEN" ? 60 : nil
+    }
   }
 
   private static func savedRepositoryFilter() -> Set<String> {
@@ -1027,6 +1057,15 @@ final class IslandStore {
           checkLists[key] = demoDetails(pr.id).map { Check.sorted($0.checks) } ?? []
           return
         }
+        // The PR's page read its head checks moments ago: show those instead of reading again.
+        if !queue, let details = pullRequestDetails[pr.id],
+          Date().timeIntervalSince(details.fetchedAt) <= 10,
+          Date().timeIntervalSince(checkListTimes[key] ?? .distantPast) > 10
+        {
+          withAnimation(Motion.snappy) { checkLists[key] = details.sortedChecks }
+          checkListTimes[key] = details.fetchedAt
+          checkListErrors.remove(key)
+        }
         if Date().timeIntervalSince(checkListTimes[key] ?? .distantPast) > 10 {
           do {
             let checks = try await githubService.checks(of: pr, queue: queue)
@@ -1224,14 +1263,17 @@ final class IslandStore {
             regroupActivity(now: now)
           }
           if canRefreshGitHub {
+            let idle = Self.idleSeconds >= 300
+            // With nobody at the Mac, new PRs are looked for every 3 minutes instead of every
+            // minute; the next keypress or mouse move catches up at once.
             let discovery =
               githubBudgetLow
-              ? max(settings.githubRefreshSeconds, 300) : settings.githubRefreshSeconds
+              ? max(settings.githubRefreshSeconds, 300)
+              : idle ? max(settings.githubRefreshSeconds, 180) : settings.githubRefreshSeconds
             // With nobody at the Mac, active PRs refresh once a minute; banners still land
             // within a minute, and the next keypress or mouse move brings the pace back.
             let active =
-              Self.idleSeconds >= 300
-              ? max(settings.activeRefreshSeconds, 60) : settings.activeRefreshSeconds
+              idle ? max(settings.activeRefreshSeconds, 60) : settings.activeRefreshSeconds
             if now.timeIntervalSince(lastGitHubRefresh) >= discovery {
               await discover()
             } else if !githubBudgetLow, now.timeIntervalSince(lastActiveRefresh) >= active {
@@ -1321,6 +1363,9 @@ final class IslandStore {
       await refreshChanged(current)
     else { return await refreshGitHub() }
   }
+
+  /// When PRs at the steady pace were last read.
+  @ObservationIgnored private var lastSteadyRefresh = Date.distantPast
 
   /// An active refresh is reading. It doesn't show as refreshing, so it has its own flag; the
   /// other reads wait for it, so an older answer never lands over a newer one.
@@ -1474,7 +1519,10 @@ final class IslandStore {
       else { return true }
       var byID = Dictionary(latest.pullRequests.map { ($0.id, $0) }) { first, _ in first }
       for var pr in updated {
-        pr.reviewRequested = fingerprint.found(pr.id, by: "reviews")
+        // A PR past the head of every search isn't in the fingerprint: keep what's known.
+        pr.reviewRequested =
+          fingerprint.entries[pr.id] == nil
+          ? byID[pr.id]?.reviewRequested ?? false : fingerprint.found(pr.id, by: "reviews")
         byID[pr.id] = pr
       }
       // GitHub no longer has a PR that left every search and can't be read: it was deleted, or
@@ -1507,8 +1555,20 @@ final class IslandStore {
   func refreshActive() async {
     guard !githubRefreshing, !activeRefreshing, !isDemo, githubError == nil, let current = github
     else { return }
-    let ids = current.pullRequests.filter { $0.isActive() }.map(\.id)
-    lastActiveRefresh = Date()
+    // Checks running or merging: every time. Recently edited, or set to merge once allowed:
+    // every 30 seconds or so; those rarely change faster than that.
+    let now = Date()
+    let steadyDue =
+      now.timeIntervalSince(lastSteadyRefresh) >= max(settings.activeRefreshSeconds * 3, 30)
+    let ids = current.pullRequests.filter {
+      switch $0.refreshPace(at: now) {
+      case .fast: true
+      case .steady: steadyDue
+      case nil: false
+      }
+    }.map(\.id)
+    lastActiveRefresh = now
+    if steadyDue { lastSteadyRefresh = now }
     guard !ids.isEmpty else { return }
     activeRefreshing = true
     defer { activeRefreshing = false }

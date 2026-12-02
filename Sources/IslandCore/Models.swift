@@ -169,15 +169,27 @@ public struct PullRequest: Codable, Hashable, Identifiable, Sendable {
     self.ownerAvatar = ownerAvatar
   }
 
-  /// An open PR that is moving: checks running, set to merge, in the merge queue, or updated
-  /// in the last 15 minutes (a push, review, or comment). Active PRs are refreshed often.
-  public func isActive(at now: Date = Date()) -> Bool {
-    guard state == "OPEN" else { return false }
+  /// How often an active PR is read again.
+  public enum RefreshPace: Equatable, Sendable {
+    /// Something will change any moment: checks running, or merging.
+    case fast
+    /// Something may change soon: updated in the last 15 minutes (a push, review or comment),
+    /// or set to merge once reviews or checks allow.
+    case steady
+  }
+
+  /// How often this PR needs reading again; nil when it's quiet or not open.
+  public func refreshPace(at now: Date = Date()) -> RefreshPace? {
+    guard state == "OPEN" else { return nil }
     let checksRunning =
       checks == "PENDING" || checks == "EXPECTED" || (checkSummary?.pending ?? 0) > 0
-    return checksRunning || autoMerge || queuePosition != nil
-      || now.timeIntervalSince(updatedAt) < 15 * 60
+    if checksRunning || queuePosition != nil || isMerging { return .fast }
+    if autoMerge || now.timeIntervalSince(updatedAt) < 15 * 60 { return .steady }
+    return nil
   }
+
+  /// An open PR that is moving, at either pace. Active PRs are refreshed often.
+  public func isActive(at now: Date = Date()) -> Bool { refreshPace(at: now) != nil }
 
   /// In the merge queue, or set to merge automatically with nothing left to wait for. Set to
   /// merge while checks run or reviews are missing, a PR is still waiting, not merging.

@@ -72,6 +72,24 @@ struct GitHubServiceTests {
     #expect(files == ["one": ["a.swift", "b.swift"]])
   }
 
+  @Test func aBusySweepOfMergesDoesNotMoveOnUntilItReadsThemAll() async throws {
+    let swept = Date(timeIntervalSince1970: 1_793_000_000)
+    let previous = GitHubSnapshot(
+      login: "person", pullRequests: [],
+      selection: try RepositorySelection(text: "").fingerprint, mergedSweptAt: swept,
+      mergedHistory: MergedHistory(nextCursor: nil))
+    let merged = (0..<GitHubService.sweepPages).map { index in
+      try! page([row("m\(index)", state: "MERGED")], cursor: "c\(index)")
+    }
+    let fixture = try FixtureTransport([page([]), page([])] + merged)
+    let service = GitHubService(transport: { try await fixture.send($0) })
+    let result = try await service.fetch(
+      selection: RepositorySelection(text: ""), previous: previous)
+    #expect(result.pullRequests.count == GitHubService.sweepPages)
+    #expect(result.mergedSweptAt == swept)
+    #expect(await fixture.sent.count == 2 + GitHubService.sweepPages)
+  }
+
   @Test func paginatedGroupsDeduplicateAndKeepReviewRequests() async throws {
     let fixture = try FixtureTransport([
       page([row("first")], cursor: "next"), page([row("second")]),
@@ -100,7 +118,7 @@ struct GitHubServiceTests {
     #expect(sent.filter { $0.contains("first: 74") }.count == 1)
   }
 
-  @Test func aSearchTooBigForOneCheckLeavesNoFingerprint() async throws {
+  @Test func aLargeSearchKeepsAFingerprintOfItsHead() async throws {
     let rows = (0...100).map { row("pr\($0)") }
     let fixture = try FixtureTransport([
       page(Array(rows[0..<50]), cursor: "a"), page(Array(rows[50..<100]), cursor: "b"),
@@ -109,7 +127,9 @@ struct GitHubServiceTests {
     let service = GitHubService(transport: { try await fixture.send($0) })
     let result = try await service.fetch(selection: RepositorySelection(text: ""), previous: nil)
     #expect(result.pullRequests.count == 101)
-    #expect(result.searchFingerprint == nil)
+    // The check sees the first 100 of each search, so that's what the fingerprint holds.
+    #expect(result.searchFingerprint?.entries.count == SearchFingerprint.pageSize)
+    #expect(result.searchFingerprint?.entries["pr100"] == nil)
   }
 
   private func check(_ searches: [[String: Any]], login: String = "person") throws -> Data {
@@ -137,15 +157,20 @@ struct GitHubServiceTests {
     let body = try #require(
       try JSONSerialization.jsonObject(with: Data(sent[0].utf8)) as? [String: Any])
     let variables = try #require(body["variables"] as? [String: String])
-    #expect(variables["q2"] == "is:pr is:open repo:example/app")
+    #expect(variables["q2"] == "is:pr is:open repo:example/app sort:updated-desc")
   }
 
-  @Test func theCheckGivesWayWhenASearchFindsMoreThanItCanSee() async throws {
+  @Test func theCheckReadsTheHeadOfASearchThatFindsMore() async throws {
     let fixture = try FixtureTransport([
-      check([["issueCount": 101, "nodes": []], ["issueCount": 0, "nodes": []]])
+      check([
+        ["issueCount": 101, "nodes": [["id": "a", "updatedAt": "2026-10-13T10:00:00Z"]]],
+        ["issueCount": 0, "nodes": []],
+      ])
     ])
     let service = GitHubService(transport: { try await fixture.send($0) })
-    #expect(try await service.searchFingerprint(selection: RepositorySelection(text: "")) == nil)
+    let result = try #require(
+      try await service.searchFingerprint(selection: RepositorySelection(text: "")))
+    #expect(result.fingerprint.entries.keys.sorted() == ["a"])
   }
 
   @Test func anIncompleteCheckIsRejected() async throws {
