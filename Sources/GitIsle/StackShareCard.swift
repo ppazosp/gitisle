@@ -13,6 +13,14 @@ struct StackShareCard: View {
     case grid
     /// One PR a row down a line of merge marks, with when each merged.
     case timeline
+    /// A treemap sized by lines changed.
+    case mosaic
+    /// Circles sized by lines changed, packed like islands.
+    case archipelago
+    /// Branches merging into main along time.
+    case graph
+    /// Bars along time, as tall as each PR's lines.
+    case skyline
   }
 
   let pullRequests: [PullRequest]
@@ -40,6 +48,10 @@ struct StackShareCard: View {
           case .list: rows
           case .grid: grid
           case .timeline: timeline
+          case .mosaic: chart(MosaicChart(pullRequests: pullRequests))
+          case .archipelago: chart(ArchipelagoChart(pullRequests: pullRequests))
+          case .graph: chart(MergeGraph(pullRequests: pullRequests))
+          case .skyline: chart(SkylineChart(pullRequests: pullRequests))
           }
         }
         .padding(.top, 14)
@@ -150,6 +162,14 @@ struct StackShareCard: View {
           .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
           .padding(.leading, 48)
       }
+    }
+  }
+
+  /// A chart over the notch's list area, with what its colours mean under it.
+  private func chart<Chart: View>(_ chart: Chart) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      chart.frame(height: Self.listHeight - 40)
+      KindLegend(pullRequests: pullRequests)
     }
   }
 
