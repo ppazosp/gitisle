@@ -60,6 +60,74 @@ public struct PullRequestDetails: Equatable, Sendable {
     }
   }
 
+  /// A comment on the conversation, or a review's note or verdict.
+  public struct Comment: Equatable, Sendable {
+    /// One kind of reaction on it and how many gave it.
+    public struct Reaction: Equatable, Sendable {
+      public var emoji: String
+      public var count: Int
+
+      public init(emoji: String, count: Int) {
+        self.emoji = emoji
+        self.count = count
+      }
+
+      /// GitHub's reaction names as the emoji it shows.
+      public static func emoji(_ content: String) -> String? {
+        [
+          "THUMBS_UP": "👍", "THUMBS_DOWN": "👎", "LAUGH": "😄", "HOORAY": "🎉",
+          "CONFUSED": "😕", "HEART": "❤️", "ROCKET": "🚀", "EYES": "👀",
+        ][content]
+      }
+    }
+
+    public var author: String
+    public var avatar: URL?
+    /// The text as GitHub renders it to plain text, emoji included, paragraphs kept.
+    public var body: String
+    public var createdAt: Date?
+    /// APPROVED or CHANGES_REQUESTED for a review that decided; nil for a comment.
+    public var verdict: String?
+    public var url: URL?
+    public var reactions: [Reaction]
+
+    public init(
+      author: String, avatar: URL? = nil, body: String, createdAt: Date?, verdict: String? = nil,
+      url: URL? = nil, reactions: [Reaction] = []
+    ) {
+      self.author = author
+      self.avatar = avatar
+      self.body = body
+      self.createdAt = createdAt
+      self.verdict = verdict
+      self.url = url
+      self.reactions = reactions
+    }
+
+    /// Tells comments apart across pages: their link, or who and when.
+    public var key: String {
+      url?.absoluteString ?? "\(author)@\(createdAt?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// GitHub's plain text with blank runs closed up: at most one empty line between
+    /// paragraphs, and none at either end.
+    public static func tidy(_ text: String) -> String {
+      text.replacingOccurrences(of: "[ \\t]+\\n", with: "\n", options: .regularExpression)
+        .replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Two runs of comments as one, oldest first, each comment once; the later copy wins, so
+    /// an edit shows.
+    public static func merge(_ earlier: [Comment], _ later: [Comment]) -> [Comment] {
+      var seen: [String: Comment] = [:]
+      for comment in earlier + later { seen[comment.key] = comment }
+      return seen.values.sorted {
+        ($0.createdAt ?? .distantPast, $0.key) < ($1.createdAt ?? .distantPast, $1.key)
+      }
+    }
+  }
+
   public var id: String
   public var author: String?
   public var authorAvatar: URL?
@@ -76,6 +144,10 @@ public struct PullRequestDetails: Equatable, Sendable {
   /// Each reviewer's latest review.
   public var reviews: [Review]
   public var commentCount: Int
+  /// The latest comments and review notes, oldest first.
+  public var comments: [Comment]
+  /// Where older comments start, when there are any.
+  public var olderCommentsCursor: String?
   public var checks: [Check]
   /// Preview deploys of the head commit.
   public var previews: [PreviewDeploy]
@@ -88,7 +160,7 @@ public struct PullRequestDetails: Equatable, Sendable {
     headRefName: String = "", createdAt: Date? = nil, additions: Int = 0, deletions: Int = 0,
     changedFiles: Int = 0, files: [FileChange] = [], commitCount: Int = 0,
     requestedReviewers: [Reviewer] = [], reviews: [Review] = [], commentCount: Int = 0,
-    checks: [Check] = [],
+    comments: [Comment] = [], olderCommentsCursor: String? = nil, checks: [Check] = [],
     previews: [PreviewDeploy] = [],
     actionState: PRActionState? = nil,
     fetchedAt: Date = Date()
@@ -109,6 +181,8 @@ public struct PullRequestDetails: Equatable, Sendable {
     self.requestedReviewers = requestedReviewers
     self.reviews = reviews
     self.commentCount = commentCount
+    self.comments = comments
+    self.olderCommentsCursor = olderCommentsCursor
     self.checks = checks
     self.fetchedAt = fetchedAt
   }

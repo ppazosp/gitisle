@@ -188,6 +188,56 @@ struct PullRequestDetailsTests {
   }
 }
 
+struct PullRequestCommentsTests {
+  @Test func commentsAndReviewVerdictsMergeByTime() {
+    let conversation: [[String: Any]] = (0..<3).map { index in
+      [
+        "author": ["login": "maya"], "bodyText": "Comment \(index)",
+        "createdAt": "2026-12-01T10:0\(index):00Z",
+        "url": "https://github.com/o/r/pull/1#issuecomment-\(index)",
+        "reactionGroups": [
+          ["content": "THUMBS_UP", "reactors": ["totalCount": index]],
+          ["content": "UNKNOWN", "reactors": ["totalCount": 4]],
+        ],
+      ]
+    }
+    let reviews: [[String: Any]] = [
+      [
+        "author": ["login": "lena"], "state": "APPROVED", "bodyText": "",
+        "submittedAt": "2026-12-01T10:30:00Z",
+      ],
+      // A review that only commented, with nothing to say, adds nothing.
+      [
+        "author": ["login": "sam"], "state": "COMMENTED", "bodyText": "",
+        "submittedAt": "2026-12-01T10:31:00Z",
+      ],
+    ]
+    let comments = GitHubService.comments(conversation: conversation, reviews: reviews)
+    #expect(comments.map(\.author) == ["maya", "maya", "maya", "lena"])
+    #expect(comments.last?.verdict == "APPROVED")
+    // Only reactions someone gave, as emoji.
+    #expect(comments[0].reactions.isEmpty)
+    #expect(comments[2].reactions == [.init(emoji: "👍", count: 2)])
+  }
+
+  @Test func olderPagesJoinTheLatestWithoutRepeats() {
+    let a = PullRequestDetails.Comment(
+      author: "a", body: "1", createdAt: Date(timeIntervalSince1970: 1),
+      url: URL(string: "https://x/1"))
+    let b = PullRequestDetails.Comment(
+      author: "b", body: "2", createdAt: Date(timeIntervalSince1970: 2),
+      url: URL(string: "https://x/2"))
+    var edited = b
+    edited.body = "2, edited"
+    let merged = PullRequestDetails.Comment.merge([b, a], [edited])
+    #expect(merged.map(\.body) == ["1", "2, edited"])
+  }
+
+  @Test func blankRunsCloseUp() {
+    #expect(PullRequestDetails.Comment.tidy("\n Hi  \n\n\n\nthere\n") == "Hi\n\nthere")
+  }
+}
+
 struct RefreshBudgetTests {
   @Test func aPageReadMomentsAgoWaitsOutTheRestOfItsInterval() {
     let now = Date()

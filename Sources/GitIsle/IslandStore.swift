@@ -142,7 +142,79 @@ final class IslandStore {
   private(set) var patchError: String?
   @ObservationIgnored private var patchTask: Task<Void, Never>?
   /// Pages read so far, by PR ID; an open page keeps its own fresh.
-  private(set) var pullRequestDetails: [String: PullRequestDetails] = [:]
+  private(set) var pullRequestDetails: [String: PullRequestDetails] = [:] {
+    didSet {
+      // A refresh reads only the latest ten: keep every comment read before, and the cursor
+      // to the oldest of them, so the thread has no gap and nothing is read twice.
+      for (id, details) in pullRequestDetails {
+        guard let previous = oldValue[id], previous.comments != details.comments else { continue }
+        let kept = olderComments[id]
+        olderComments[id] = (
+          PullRequestDetails.Comment.merge(kept?.comments ?? [], previous.comments),
+          kept.map(\.cursor) ?? previous.olderCommentsCursor
+        )
+      }
+    }
+  }
+  /// How many of a PR's latest comments the thread shows; scrolling up shows more, from what's
+  /// already read before asking GitHub.
+  private(set) var shownComments: [String: Int] = [:]
+  static let commentPage = 20
+  /// Comments loaded past the page's latest, per PR, and where the ones before them start.
+  private(set) var olderComments:
+    [String: (comments: [PullRequestDetails.Comment], cursor: String?)] =
+      [:]
+  /// The PR whose older comments are loading now.
+  private(set) var loadingOlderComments: String?
+
+  /// A PR's whole loaded thread, oldest first.
+  func commentThread(_ id: String) -> [PullRequestDetails.Comment] {
+    PullRequestDetails.Comment.merge(
+      olderComments[id]?.comments ?? [], pullRequestDetails[id]?.comments ?? [])
+  }
+
+  /// The part of the thread to show: its latest comments, as many as scrolled to.
+  func visibleComments(_ id: String) -> [PullRequestDetails.Comment] {
+    Array(commentThread(id).suffix(shownComments[id] ?? 10))
+  }
+
+  /// Whether comments older than the shown ones remain, read already or still on GitHub.
+  func hasOlderComments(_ id: String) -> Bool {
+    if commentThread(id).count > (shownComments[id] ?? 10) { return true }
+    if let older = olderComments[id] { return older.cursor != nil }
+    return pullRequestDetails[id]?.olderCommentsCursor != nil
+  }
+
+  /// Shows the comments before the oldest shown, as the thread scrolls up to them: from those
+  /// already read when there are any, otherwise from GitHub, twenty at a time.
+  func showOlderComments(_ id: String) {
+    let shown = shownComments[id] ?? 10
+    if commentThread(id).count > shown {
+      shownComments[id] = shown + Self.commentPage
+      return
+    }
+    loadOlderComments(id) { [weak self] in
+      self?.shownComments[id] = shown + Self.commentPage
+    }
+  }
+
+  private func loadOlderComments(_ id: String, then show: @escaping () -> Void) {
+    guard loadingOlderComments == nil, !isDemo else { return }
+    let cursor = olderComments[id].map(\.cursor) ?? pullRequestDetails[id]?.olderCommentsCursor
+    guard let cursor else { return }
+    loadingOlderComments = id
+    Task { [weak self] in
+      guard let self else { return }
+      defer { loadingOlderComments = nil }
+      guard let page = try? await githubService.olderComments(of: id, before: cursor) else {
+        return
+      }
+      let loaded = olderComments[id]?.comments ?? []
+      olderComments[id] = (PullRequestDetails.Comment.merge(page.comments, loaded), page.cursor)
+      show()
+      await pace()
+    }
+  }
   private(set) var detailsError: String?
   @ObservationIgnored private var detailsTask: Task<Void, Never>?
 
@@ -236,6 +308,32 @@ final class IslandStore {
       }
       // The list too, so the PR moves to its new column without waiting for a poll.
       await refreshGitHub()
+    }
+  }
+
+  /// The PR a comment is being sent to now, so its box waits.
+  private(set) var sendingComment: String?
+
+  /// Adds a comment to a PR's conversation, then reads the page again so it shows. Whether
+  /// GitHub took it, so the box keeps the text when it didn't.
+  func addComment(_ body: String, to pr: PullRequest) async -> Bool {
+    guard sendingComment == nil else { return false }
+    guard !isDemo else {
+      flash("Comment sent")
+      return true
+    }
+    sendingComment = pr.id
+    defer { sendingComment = nil }
+    do {
+      try await githubService.addComment(body, to: pr.id)
+      if let fresh = try? await githubService.details(of: pr) {
+        withAnimation(Motion.snappy) { pullRequestDetails[pr.id] = fresh }
+      }
+      flash("Comment sent")
+      return true
+    } catch {
+      flash("Couldn't send the comment: \(error.localizedDescription)")
+      return false
     }
   }
 
@@ -401,7 +499,9 @@ final class IslandStore {
       while !Task.isCancelled {
         guard let self, let pr = detailsPullRequest, pr.id == id else { return }
         do {
-          let details = try await githubService.details(of: pr)
+          // The first read of a page takes a hundred comments; refreshes, the latest ten.
+          let first = pullRequestDetails[id] == nil && olderComments[id] == nil
+          let details = try await githubService.details(of: pr, comments: first ? 100 : 10)
           guard !Task.isCancelled else { return }
           pullRequestDetails[id] = details
           detailsError = nil
@@ -1627,7 +1727,27 @@ final class IslandStore {
       reviews: [
         .init(author: "lena", state: "APPROVED", submittedAt: now.addingTimeInterval(-5400))
       ],
-      commentCount: 4, checks: checks, previews: pr.previews ?? [],
+      commentCount: 4,
+      comments: [
+        .init(
+          author: "lena",
+          body:
+            "The shortcut map clashes with ⌘K in the search field. Can we scope it to the board?",
+          createdAt: now.addingTimeInterval(-9000), verdict: "CHANGES_REQUESTED"),
+        .init(
+          author: id == "demo2" ? "maya" : "sam",
+          body:
+            "Good catch, scoped it to the board view and added a test for the search field.\n\nThe test types ⌘K in the search field and checks the board keeps its own shortcut, so a later change can't bring the clash back without failing CI. I also moved the shortcut table into one place, so the board and the search field read from the same list.",
+          createdAt: now.addingTimeInterval(-7200),
+          reactions: [.init(emoji: "👍", count: 3)]),
+        .init(
+          author: "lena", body: "", createdAt: now.addingTimeInterval(-5400), verdict: "APPROVED"),
+        .init(
+          author: "orbit-bot", body: "🚀 Preview deployed to web-431.orbit.dev",
+          createdAt: now.addingTimeInterval(-720),
+          reactions: [.init(emoji: "🎉", count: 2), .init(emoji: "👀", count: 1)]),
+      ],
+      checks: checks, previews: pr.previews ?? [],
       actionState: PRActionState(
         isOpen: pr.state == "OPEN", isDraft: pr.isDraft, headOID: pr.headOID, canUpdate: true,
         canPush: true, canEnableAutoMerge: !pr.autoMerge, canDisableAutoMerge: pr.autoMerge,

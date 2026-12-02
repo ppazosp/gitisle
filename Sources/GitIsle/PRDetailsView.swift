@@ -41,7 +41,7 @@ struct PRDetailsView: View {
                 FilesColumn(store: store, pr: pr, details: details)
                   .frame(width: proxy.size.width * 0.57)
                 Rectangle().fill(Palette.hairline).frame(width: 1)
-                ChecksColumn(store: store, pr: pr, details: details)
+                ChecksAndComments(store: store, pr: pr, details: details)
               }
             }
             .transition(.opacity)
@@ -684,6 +684,316 @@ private struct ChecksColumn: View {
         Text("\(total)")
       }
       .hint("\(total) \(word)")
+    }
+  }
+}
+
+/// Checks above, comments below, each scrolling on its own. The line between them drags to
+/// give either more room; comments keep enough for a few lines and the box.
+private struct ChecksAndComments: View {
+  let store: IslandStore
+  let pr: PullRequest
+  let details: PullRequestDetails
+  /// The comments' share of the column, kept between pages and launches.
+  @AppStorage("commentsShare") private var share = 0.5
+  @State private var dragStart: Double?
+
+  static let minComments: CGFloat = 170
+  static let minChecks: CGFloat = 90
+
+  var body: some View {
+    GeometryReader { proxy in
+      let total = proxy.size.height
+      let comments = Self.commentsHeight(share: share, total: total)
+      VStack(spacing: 0) {
+        ChecksColumn(store: store, pr: pr, details: details)
+          .frame(height: max(0, total - comments - Self.handle), alignment: .top)
+        DividerHandle()
+          .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+              .onChanged { drag in
+                let start = dragStart ?? share
+                if dragStart == nil { dragStart = share }
+                let height = Double(total) * start - drag.translation.height
+                share =
+                  Double(Self.commentsHeight(share: height / Double(total), total: total))
+                  / Double(total)
+              }
+              .onEnded { _ in dragStart = nil }
+          )
+        CommentsColumn(store: store, pr: pr, details: details)
+          .frame(height: comments, alignment: .top)
+      }
+    }
+  }
+
+  static let handle: CGFloat = 9
+
+  /// The comments' height for a share of the column, kept between both minimums.
+  static func commentsHeight(share: Double, total: CGFloat) -> CGFloat {
+    let wanted = CGFloat(share) * total
+    let most = max(minComments, total - minChecks - handle)
+    return min(max(wanted, minComments), most)
+  }
+}
+
+/// The line between checks and comments: a hairline that brightens and shows the resize
+/// pointer when it can be dragged.
+private struct DividerHandle: View {
+  @State private var hovered = false
+
+  var body: some View {
+    Rectangle().fill(hovered ? .white.opacity(0.3) : Palette.hairline)
+      .frame(height: hovered ? 2 : 1)
+      .frame(maxWidth: .infinity, minHeight: ChecksAndComments.handle)
+      .padding(.leading, 18).padding(.trailing, 28)
+      .contentShape(Rectangle())
+      .onHover { inside in
+        withAnimation(Motion.hover) { hovered = inside }
+        if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+      }
+      .onDisappear { if hovered { NSCursor.pop() } }
+      .accessibilityLabel("Resize checks and comments")
+  }
+}
+
+/// The conversation as a thread: oldest at the top, the latest just above the box to add one.
+/// It opens scrolled to the bottom, and loads older comments as you scroll up to them.
+private struct CommentsColumn: View {
+  let store: IslandStore
+  let pr: PullRequest
+  let details: PullRequestDetails
+
+  /// The thread's visible area, to tell when its top comes into view.
+  static let space = "comments"
+
+  var body: some View {
+    let thread = store.visibleComments(pr.id)
+    VStack(spacing: 0) {
+      ColumnHeader(systemImage: "bubble.left", title: "Comments") {
+        Text("\(max(details.commentCount, store.commentThread(pr.id).count))").monospacedDigit()
+      }
+      IslandScroll {
+        // A plain stack: a lazy one anchored at the bottom can stay blank until the column
+        // changes size.
+        VStack(alignment: .leading, spacing: 0) {
+          if store.hasOlderComments(pr.id) {
+            // Scrolling up to here asks for the comments before these.
+            ProgressView().controlSize(.small)
+              .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight)
+              .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .named(Self.space)).maxY > 0
+              } action: { visible in
+                if visible { store.showOlderComments(pr.id) }
+              }
+              // A fresh row after each reveal, so one still in view asks again.
+              .id(thread.count)
+          }
+          if thread.isEmpty {
+            Text("No comments yet").font(.system(size: 12.5))
+              .foregroundStyle(.white.opacity(0.45))
+              .frame(maxWidth: .infinity, minHeight: PRDetailsView.rowHeight, alignment: .leading)
+          }
+          ForEach(thread, id: \.key) { comment in
+            CommentRow(comment: comment)
+          }
+        }
+        .padding(.bottom, 6)
+      }
+      .coordinateSpace(.named(Self.space))
+      // Opens at the latest, and stays there as comments arrive or older ones load above.
+      .defaultScrollAnchor(.bottom)
+      CommentComposer(store: store, pr: pr)
+        .padding(.top, 6).padding(.bottom, 12)
+    }
+    .padding(.leading, 18).padding(.trailing, 28)
+    .frame(maxWidth: .infinity)
+  }
+}
+
+/// One comment or review: who, when, a review's verdict, what they said, and its reactions.
+/// A long one shows its first lines and a "Read more"; the arrow opens it on GitHub.
+private struct CommentRow: View {
+  let comment: PullRequestDetails.Comment
+  @State private var expanded = false
+
+  /// A long comment opens to its first lines. Judged by its length rather than by laying out
+  /// the whole text: bots' reports run to thousands of lines, and measuring those froze the
+  /// page as it opened.
+  private var long: Bool {
+    comment.body.count > Self.shortLength
+      || comment.body.lazy.filter(\.isNewline).count >= Self.shortLines
+  }
+  private static let shortLength = 240
+  private static let shortLines = 4
+  /// The most of a comment shown in the island; past that, GitHub has the rest.
+  private static let longest = 6000
+
+  private var shown: String {
+    guard !expanded else {
+      return comment.body.count > Self.longest
+        ? String(comment.body.prefix(Self.longest)) + "…" : comment.body
+    }
+    // The first few lines only, so a long comment costs no more to draw than a short one.
+    let lines = comment.body.split(separator: "\n", omittingEmptySubsequences: false)
+      .prefix(Self.shortLines)
+    let start = lines.joined(separator: "\n")
+    return start.count > Self.shortLength + 80
+      ? String(start.prefix(Self.shortLength + 80)) : start
+  }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 9) {
+      RepoAvatar(url: comment.avatar, size: 18, circular: true, name: comment.author)
+        .padding(.top, 1)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 6) {
+          Text(comment.author).font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+          if let verdict = comment.verdict {
+            let approved = verdict == "APPROVED"
+            Text(approved ? "Approved" : "Changes requested")
+              .font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(approved ? Palette.open : Palette.failed)
+              .padding(.horizontal, 6).padding(.vertical, 1)
+              .background(
+                Capsule().fill((approved ? Palette.open : Palette.failed).opacity(0.14))
+              )
+              .fixedSize()
+          }
+          if let date = comment.createdAt {
+            Text(Format.age(date)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.35))
+              .fixedSize()
+          }
+          Spacer(minLength: 0)
+          if let url = comment.url { OpenOnGitHubButton(url: url) }
+        }
+        if !comment.body.isEmpty {
+          Text(shown).font(.system(size: 12.5))
+            .foregroundStyle(.white.opacity(0.75))
+            .lineLimit(expanded ? nil : Self.shortLines).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+          if long {
+            Button {
+              withAnimation(Motion.snappy) { expanded.toggle() }
+            } label: {
+              Text(expanded ? "Show less" : "Read more")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        if !comment.reactions.isEmpty {
+          HStack(spacing: 4) {
+            ForEach(comment.reactions, id: \.emoji) { reaction in
+              HStack(spacing: 3) {
+                Text(reaction.emoji).font(.system(size: 11))
+                Text("\(reaction.count)").font(.system(size: 11.5, weight: .medium))
+                  .monospacedDigit().foregroundStyle(.white.opacity(0.6))
+              }
+              .padding(.horizontal, 6).padding(.vertical, 2)
+              .background(Capsule().fill(.white.opacity(0.07)))
+            }
+          }
+          .padding(.top, 2)
+        }
+      }
+    }
+    .padding(.vertical, 8)
+  }
+}
+
+/// A small arrow that opens a comment on GitHub, brighter under the pointer.
+private struct OpenOnGitHubButton: View {
+  let url: URL
+  @State private var hovered = false
+
+  var body: some View {
+    Button {
+      NSWorkspace.shared.open(url)
+    } label: {
+      Image(systemName: "arrow.up.right").font(.system(size: 10.5, weight: .semibold))
+        .foregroundStyle(.white.opacity(hovered ? 0.8 : 0.3))
+        .frame(width: 20, height: 18).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .smoothHover($hovered)
+    .hint("Open on GitHub")
+  }
+}
+
+/// A box to add a comment to the PR's conversation: Return sends, Shift-Return starts a new
+/// line.
+private struct CommentComposer: View {
+  let store: IslandStore
+  let pr: PullRequest
+  @State private var text = ""
+  @State private var sendHovered = false
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let sending = store.sendingComment == pr.id
+    let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    // The button sits 4 points in from the box's top, right and bottom, with corners rounded
+    // to match: the box's radius less that inset.
+    HStack(alignment: .bottom, spacing: 4) {
+      TextField("Add a comment", text: $text, axis: .vertical)
+        .textFieldStyle(.plain)
+        .font(.system(size: 12.5))
+        .lineLimit(1...5)
+        .focused($focused)
+        .disabled(sending)
+        .onKeyPress(.return, phases: .down) { press in
+          if press.modifiers.contains(.shift) { return .ignored }
+          send()
+          return .handled
+        }
+        .padding(.vertical, 4)
+        .frame(minHeight: Self.button, alignment: .leading)
+        .padding(.leading, 6)
+      Button(action: send) {
+        Group {
+          if sending {
+            ProgressView().controlSize(.mini)
+          } else {
+            Image(systemName: "arrow.up").font(.system(size: 11.5, weight: .semibold))
+          }
+        }
+        // Grey like the island's other icon buttons: faint until there's text, a little
+        // brighter under the pointer.
+        .foregroundStyle(.white.opacity(empty ? 0.22 : sendHovered ? 0.7 : 0.45))
+        .frame(width: Self.button, height: Self.button)
+        .background(
+          RoundedRectangle(cornerRadius: Self.radius - Self.inset, style: .continuous)
+            .fill(.white.opacity(sendHovered && !empty ? 0.07 : 0))
+        )
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(empty || sending)
+      .smoothHover($sendHovered)
+      .hint("Send")
+    }
+    .padding(Self.inset)
+    .background(
+      RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        .fill(.white.opacity(focused ? 0.08 : 0.05))
+    )
+    .contentShape(Rectangle())
+    .onTapGesture { focused = true }
+  }
+
+  static let button: CGFloat = 24
+  static let inset: CGFloat = 4
+  static let radius: CGFloat = 10
+
+  private func send() {
+    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !body.isEmpty, store.sendingComment == nil else { return }
+    Task {
+      if await store.addComment(body, to: pr) { text = "" }
     }
   }
 }
