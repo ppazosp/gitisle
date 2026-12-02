@@ -83,7 +83,8 @@ public actor GitHubService {
     var login = ""
     var prs: [String: PullRequest] = [:]
     var limited = false
-    var fingerprint: SearchFingerprint? = SearchFingerprint()
+    var fingerprint = SearchFingerprint()
+    var sweptAll = true
     for (name, recentSearch) in groups {
       let isHistory = name == "merged"
       if isHistory, previous?.login == login, previous?.selection == selection.fingerprint {
@@ -91,7 +92,9 @@ public actor GitHubService {
       }
       let initialHistory = isHistory && history == nil
       let search = initialHistory ? Self.mergedSearch : recentSearch
-      let pageCount = isHistory ? 1 : Self.searchPages
+      // The history's first read takes one page, and more come on demand. Later sweeps read
+      // every merge since the last one, a few pages at most, so a busy day isn't left behind.
+      let pageCount = isHistory ? (initialHistory ? 1 : Self.sweepPages) : Self.searchPages
       let query = Self.searchQuery(first: isHistory ? Self.mergedPageSize : Self.searchPage)
       var cursor: String?
       var seenCursors = Set<String>()
@@ -113,28 +116,34 @@ public actor GitHubService {
           throw ProcessFailure.failed("The GitHub account changed during refresh. Refresh again.")
         }
         login = currentLogin
-        for node in nodes {
+        for (offset, node) in nodes.enumerated() {
           var pr = try Self.decode(node)
           pr.reviewRequested = name == "reviews" || prs[pr.id]?.reviewRequested == true
           prs[pr.id] = pr
-          if name != "merged", let updatedAt = node["updatedAt"] as? String {
-            fingerprint?.add(id: pr.id, updatedAt: updatedAt, search: name)
+          // The one-point check sees the head of each search, newest updates first: anything
+          // that changes moves into it. Past the head, the full search every 10 minutes looks.
+          if name != "merged", found + offset < SearchFingerprint.pageSize,
+            let updatedAt = node["updatedAt"] as? String
+          {
+            fingerprint.add(id: pr.id, updatedAt: updatedAt, search: name)
           }
         }
         found += nodes.count
-        // The one-point check sees one page per search; past that it can't stand in for this.
-        if name != "merged", found > SearchFingerprint.pageSize { fingerprint = nil }
-        if isHistory {
-          if initialHistory {
-            let next = more ? info["endCursor"] as? String : nil
-            guard !more || next != nil else {
-              throw ProcessFailure.failed("GitHub returned an invalid merge history cursor.")
-            }
-            history = MergedHistory(nextCursor: next)
+        if initialHistory {
+          let next = more ? info["endCursor"] as? String : nil
+          guard !more || next != nil else {
+            throw ProcessFailure.failed("GitHub returned an invalid merge history cursor.")
           }
+          history = MergedHistory(nextCursor: next)
           break
         }
         guard more else { break }
+        if isHistory, page == pageCount - 1 {
+          // More merged since the last sweep than it reads: the next sweep starts from the same
+          // day again instead of moving on.
+          sweptAll = false
+          break
+        }
         guard let next = info["endCursor"] as? String, seenCursors.insert(next).inserted else {
           throw ProcessFailure.failed("GitHub returned an invalid pagination cursor.")
         }
@@ -201,10 +210,14 @@ public actor GitHubService {
     return GitHubSnapshot(
       login: login, pullRequests: prs.values.sorted { $0.updatedAt > $1.updatedAt },
       selection: selection.fingerprint, isLimited: limited,
-      mergedLimited: history?.nextCursor != nil, mergedSweptAt: now,
+      mergedLimited: history?.nextCursor != nil,
+      mergedSweptAt: sweptAll ? now : previous?.mergedSweptAt ?? now,
       searchFingerprint: fingerprint, mergedHistory: history, openSearchProgress: openSearchProgress
     )
   }
+
+  /// Pages a sweep of recent merges reads at most.
+  static let sweepPages = 4
 
   /// The existing search fragment costs one point with 74 merges, and two with 75.
   static let mergedPageSize = 74
@@ -330,11 +343,11 @@ public actor GitHubService {
   /// The searches for open PRs: yours, those waiting on your review, and watched repositories.
   static func openSearches(_ selection: RepositorySelection) -> [(String, String)] {
     var searches = [
-      ("mine", "is:pr is:open author:@me"),
-      ("reviews", "is:pr is:open review-requested:@me"),
+      ("mine", "is:pr is:open author:@me sort:updated-desc"),
+      ("reviews", "is:pr is:open review-requested:@me sort:updated-desc"),
     ]
     if !selection.repositories.isEmpty {
-      searches.append(("repos", "is:pr is:open \(selection.searchQuery)"))
+      searches.append(("repos", "is:pr is:open \(selection.searchQuery) sort:updated-desc"))
     }
     return searches
   }
@@ -368,10 +381,9 @@ public actor GitHubService {
     var fingerprint = SearchFingerprint()
     for (index, search) in searches.enumerated() {
       guard let result = data["s\(index)"] as? [String: Any],
-        let count = result["issueCount"] as? Int,
+        result["issueCount"] is Int,
         let nodes = result["nodes"] as? [[String: Any]]
       else { throw ProcessFailure.failed("GitHub returned an incomplete pull request check.") }
-      guard count <= SearchFingerprint.pageSize else { return nil }
       for node in nodes {
         guard let id = node["id"] as? String, let updatedAt = node["updatedAt"] as? String
         else { throw ProcessFailure.failed("GitHub returned an incomplete pull request check.") }

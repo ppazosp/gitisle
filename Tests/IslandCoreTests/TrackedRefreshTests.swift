@@ -80,6 +80,21 @@ struct TrackedRefreshTests {
     #expect(try !pr(updatedAgo: 60) { $0.state = "MERGED" }.isActive(at: now))
   }
 
+  @Test func runningChecksAndMergingRefreshFastAndRecentEditsSteadily() throws {
+    #expect(try pr(updatedAgo: 3_600) { $0.checks = "PENDING" }.refreshPace(at: now) == .fast)
+    #expect(try pr(updatedAgo: 3_600) { $0.queuePosition = 2 }.refreshPace(at: now) == .fast)
+    #expect(try pr(updatedAgo: 60).refreshPace(at: now) == .steady)
+    // Set to merge and ready merges any moment; still waiting on a review, it can wait.
+    #expect(try pr(updatedAgo: 3_600) { $0.autoMerge = true }.refreshPace(at: now) == .fast)
+    #expect(
+      try pr(updatedAgo: 3_600) {
+        $0.autoMerge = true
+        $0.reviewDecision = "REVIEW_REQUIRED"
+        $0.mergeStateStatus = "BLOCKED"
+      }.refreshPace(at: now) == .steady)
+    #expect(try pr(updatedAgo: 3_600).refreshPace(at: now) == nil)
+  }
+
   @Test func knownPRsRefreshByIDAndSkipMissingOnes() async throws {
     let answer = try JSONSerialization.data(withJSONObject: [
       "data": [
@@ -172,7 +187,8 @@ struct TrackedRefreshTests {
     #expect(next.pullRequests.map(\.id) == ["more-review"])
     #expect(next.pullRequests.first?.reviewRequested == true)
     #expect(next.nextCursor == nil)
-    #expect(await transport.searches().last == "is:pr is:open review-requested:@me")
+    #expect(
+      await transport.searches().last == "is:pr is:open review-requested:@me sort:updated-desc")
     #expect(await transport.cursors().last == "page-9")
     #expect(await transport.queries().last?.contains("first: 74") == true)
   }

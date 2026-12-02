@@ -336,7 +336,7 @@ private struct ShareCardPage: View {
         .buttonStyle(IslandButtonStyle(prominent: true))
       }
       .animation(Motion.snappy, value: done)
-      .disabled(store.shareCardView() == nil)
+      .disabled(!store.shareCardReady)
     }
     // As tall as the picker, so going between them doesn't resize the island.
     .frame(height: ShareView.stepHeight(heightLimit), alignment: .top)

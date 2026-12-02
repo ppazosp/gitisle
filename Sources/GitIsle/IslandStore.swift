@@ -152,6 +152,8 @@ final class IslandStore {
   @ObservationIgnored private var patchPages: [String: Set<Int>] = [:]
   private(set) var patchError: String?
   @ObservationIgnored private var patchTask: Task<Void, Never>?
+  /// The diff page being read, as "key#page", so opening another file on it doesn't restart it.
+  @ObservationIgnored private var patchReading: String?
   /// Pages read so far, by PR ID; an open page keeps its own fresh.
   private(set) var pullRequestDetails: [String: PullRequestDetails] = [:] {
     didSet {
@@ -275,6 +277,13 @@ final class IslandStore {
     guard !isDemo else {
       jobLogs[job] = .loaded(JobLog(raw: Self.demoLog))
       return
+    }
+    // Logs can be long; past 30, forget the read ones other than the one filling the box.
+    if jobLogs.count >= 30 {
+      jobLogs = jobLogs.filter { key, state in
+        if case .loading = state { return true }
+        return key == fullLogJob
+      }
     }
     jobLogs[job] = .loading
     Task { [weak self] in
@@ -494,7 +503,12 @@ final class IslandStore {
       let author = anchor.author ?? github?.login ?? ""
       let read = try await githubService.mergedPullRequests(
         in: anchor.repository, author: author, since: since)
-      mergedReads["\(anchor.repository)|\(author)"] = (since, Date(), read)
+      let key = "\(anchor.repository)|\(author)"
+      // A wider read that's still fresh stays: a narrower one finishing late can't replace it.
+      let kept = mergedReads[key]
+      let keepWider =
+        kept.map { $0.since < since && $0.readAt > Date().addingTimeInterval(-600) } ?? false
+      if !keepWider { mergedReads[key] = (since, Date(), read) }
       guard sharing?.anchor.id == anchor.id, sharing?.days == days,
         let session = sharing, let known = knownShareCandidates(for: session)
       else { return }
@@ -565,16 +579,26 @@ final class IslandStore {
       }
     }
     sharing?.files = mergedFiles
-    let missing = session.pickedPullRequests.map(\.id).filter { mergedFiles[$0] == nil }
+    // Files being read already, from going to the card, back and on again, aren't asked twice.
+    let missing = session.pickedPullRequests.map(\.id).filter {
+      mergedFiles[$0] == nil && !readingFiles.contains($0)
+    }
     guard !missing.isEmpty, !isDemo else { return }
     let anchor = session.anchor.id
+    readingFiles.formUnion(missing)
     Task {
+      defer { readingFiles.subtract(missing) }
       guard let read = try? await githubService.filePaths(of: missing) else { return }
+      // Paths are small, but a long session of large groups adds up.
+      if mergedFiles.count > 3_000 { mergedFiles.removeAll() }
       mergedFiles.merge(read) { _, new in new }
       guard sharing?.anchor.id == anchor else { return }
       sharing?.files = mergedFiles
     }
   }
+
+  /// Picked PRs whose files are being read, so a second Next doesn't read them again.
+  @ObservationIgnored private var readingFiles: Set<String> = []
 
   /// Pictures share cards draw, by address, so a second card doesn't wait for them.
   @ObservationIgnored private var shareImages: [URL: NSImage] = [:]
@@ -584,6 +608,8 @@ final class IslandStore {
     guard let url else { return nil }
     if let image = shareImages[url] { return image }
     let image = await Self.image(url)
+    // Two pictures a card; a few dozen covers every card in a session.
+    if shareImages.count >= 40 { shareImages.removeAll() }
     shareImages[url] = image
     return image
   }
@@ -608,6 +634,13 @@ final class IslandStore {
         repoImage: session.repoImage,
         author: authors.count > 1 ? "\(author) and \(authors.count - 1) more" : author,
         authorImage: session.authorImage, filesTouched: session.filesTouched))
+  }
+
+  /// Whether the share page has a card to copy or save, without building it.
+  var shareCardReady: Bool {
+    guard let session = sharing else { return false }
+    return session.several
+      ? !session.pickedPullRequests.isEmpty : pullRequestDetails[session.anchor.id] != nil
   }
 
   /// The card as a PNG, at twice its size.
@@ -691,9 +724,14 @@ final class IslandStore {
       patchPages[key, default: []].insert(page)
       return
     }
+    // Another file on the page being read already: that read brings this one too.
+    let request = "\(key)#\(page)"
+    guard patchReading != request else { return }
     patchTask?.cancel()
+    patchReading = request
     patchTask = Task { [weak self] in
       guard let self else { return }
+      defer { if patchReading == request { patchReading = nil } }
       do {
         let patches = try await githubService.patches(
           repository: pr.repository, number: pr.number, page: page)
@@ -701,6 +739,7 @@ final class IslandStore {
         filePatches[key, default: [:]].merge(patches) { _, new in new }
         patchPages[key, default: []].insert(page)
       } catch {
+        guard !Task.isCancelled else { return }
         if openFilePath == path { patchError = error.localizedDescription }
       }
     }
@@ -712,6 +751,7 @@ final class IslandStore {
 
   func closeFile() {
     patchTask?.cancel()
+    patchReading = nil
     openFilePath = nil
     patchError = nil
   }
@@ -750,14 +790,24 @@ final class IslandStore {
       if let self, let pr = detailsPullRequest, pr.id == id,
         let last = pullRequestDetails[id]?.fetchedAt
       {
-        let delay = PullRequestDetails.refetchDelay(
-          fetchedAt: last, interval: detailsRefreshInterval(pr))
+        guard let interval = detailsRefreshInterval(pr) else {
+          // A merged or closed page read in the last 10 minutes is still right; older, it's read
+          // once more below.
+          if Date().timeIntervalSince(last) < 600 { return }
+          return await readDetailsOnce(id)
+        }
+        let delay = PullRequestDetails.refetchDelay(fetchedAt: last, interval: interval)
         if delay > 0 {
           do { try await Task.sleep(for: .seconds(delay)) } catch { return }
         }
       }
       while !Task.isCancelled {
         guard let self, let pr = detailsPullRequest, pr.id == id else { return }
+        // The share page covers the PR page: wait, and read it again once it shows.
+        if sharing != nil {
+          do { try await Task.sleep(for: .seconds(1)) } catch { return }
+          continue
+        }
         do {
           // The first read of a page takes a hundred comments; refreshes, the latest ten.
           let first = pullRequestDetails[id] == nil && olderComments[id] == nil
@@ -769,15 +819,31 @@ final class IslandStore {
           if pullRequestDetails[id] == nil { detailsError = error.localizedDescription }
         }
         await pace()
-        do { try await Task.sleep(for: .seconds(detailsRefreshInterval(pr))) } catch { return }
+        // A merged or closed PR's page is read once; it barely changes after that.
+        guard let interval = detailsRefreshInterval(pr) else { return }
+        do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       }
     }
   }
 
-  /// How often an open page reads its PR again: as the active refresh setting for an open PR,
-  /// never faster than 10 seconds, and once a minute for a closed or merged one.
-  private func detailsRefreshInterval(_ pr: PullRequest) -> TimeInterval {
-    pr.isActive() ? max(settings.activeRefreshSeconds, 10) : 60
+  /// Reads a merged or closed PR's page once, while it's still the one open.
+  private func readDetailsOnce(_ id: String) async {
+    guard let pr = detailsPullRequest, pr.id == id,
+      let details = try? await githubService.details(of: pr, comments: 10),
+      detailsID == id
+    else { return }
+    pullRequestDetails[id] = details
+  }
+
+  /// How often an open page reads its PR again: as the active refresh setting while checks run
+  /// or it merges, never faster than 10 seconds; every 30 seconds after a recent change; once a
+  /// minute for a quiet open PR; and not again for a merged or closed one.
+  private func detailsRefreshInterval(_ pr: PullRequest) -> TimeInterval? {
+    switch pr.refreshPace() {
+    case .fast: max(settings.activeRefreshSeconds, 10)
+    case .steady: 30
+    case nil: pr.state == "OPEN" ? 60 : nil
+    }
   }
 
   private static func savedRepositoryFilter() -> Set<String> {
@@ -991,6 +1057,15 @@ final class IslandStore {
           checkLists[key] = demoDetails(pr.id).map { Check.sorted($0.checks) } ?? []
           return
         }
+        // The PR's page read its head checks moments ago: show those instead of reading again.
+        if !queue, let details = pullRequestDetails[pr.id],
+          Date().timeIntervalSince(details.fetchedAt) <= 10,
+          Date().timeIntervalSince(checkListTimes[key] ?? .distantPast) > 10
+        {
+          withAnimation(Motion.snappy) { checkLists[key] = details.sortedChecks }
+          checkListTimes[key] = details.fetchedAt
+          checkListErrors.remove(key)
+        }
         if Date().timeIntervalSince(checkListTimes[key] ?? .distantPast) > 10 {
           do {
             let checks = try await githubService.checks(of: pr, queue: queue)
@@ -1188,14 +1263,17 @@ final class IslandStore {
             regroupActivity(now: now)
           }
           if canRefreshGitHub {
+            let idle = Self.idleSeconds >= 300
+            // With nobody at the Mac, new PRs are looked for every 3 minutes instead of every
+            // minute; the next keypress or mouse move catches up at once.
             let discovery =
               githubBudgetLow
-              ? max(settings.githubRefreshSeconds, 300) : settings.githubRefreshSeconds
+              ? max(settings.githubRefreshSeconds, 300)
+              : idle ? max(settings.githubRefreshSeconds, 180) : settings.githubRefreshSeconds
             // With nobody at the Mac, active PRs refresh once a minute; banners still land
             // within a minute, and the next keypress or mouse move brings the pace back.
             let active =
-              Self.idleSeconds >= 300
-              ? max(settings.activeRefreshSeconds, 60) : settings.activeRefreshSeconds
+              idle ? max(settings.activeRefreshSeconds, 60) : settings.activeRefreshSeconds
             if now.timeIntervalSince(lastGitHubRefresh) >= discovery {
               await discover()
             } else if !githubBudgetLow, now.timeIntervalSince(lastActiveRefresh) >= active {
@@ -1286,9 +1364,22 @@ final class IslandStore {
     else { return await refreshGitHub() }
   }
 
+  /// When PRs at the steady pace were last read.
+  @ObservationIgnored private var lastSteadyRefresh = Date.distantPast
+
+  /// An active refresh is reading. It doesn't show as refreshing, so it has its own flag; the
+  /// other reads wait for it, so an older answer never lands over a newer one.
+  @ObservationIgnored private var activeRefreshing = false
+
+  /// Waits out an active refresh in flight, a second or so at most.
+  private func afterActiveRefresh() async {
+    while activeRefreshing { try? await Task.sleep(for: .milliseconds(100)) }
+  }
+
   func refreshGitHub() async {
     guard !githubRefreshing, !isDemo else { return }
     githubRefreshing = true
+    await afterActiveRefresh()
     defer {
       githubRefreshing = false
       lastGitHubRefresh = Date()
@@ -1346,6 +1437,7 @@ final class IslandStore {
       loadingMorePRs = false
       githubRefreshing = false
     }
+    await afterActiveRefresh()
     if isDemo {
       if var example = snapshot.pullRequests.first(where: { $0.state == "MERGED" }) {
         example.id = "demo-older-merge"
@@ -1410,6 +1502,7 @@ final class IslandStore {
     }
     githubRefreshing = true
     defer { githubRefreshing = false }
+    await afterActiveRefresh()
     do {
       let selection = try RepositorySelection(text: settings.repositories)
       guard
@@ -1426,7 +1519,10 @@ final class IslandStore {
       else { return true }
       var byID = Dictionary(latest.pullRequests.map { ($0.id, $0) }) { first, _ in first }
       for var pr in updated {
-        pr.reviewRequested = fingerprint.found(pr.id, by: "reviews")
+        // A PR past the head of every search isn't in the fingerprint: keep what's known.
+        pr.reviewRequested =
+          fingerprint.entries[pr.id] == nil
+          ? byID[pr.id]?.reviewRequested ?? false : fingerprint.found(pr.id, by: "reviews")
         byID[pr.id] = pr
       }
       // GitHub no longer has a PR that left every search and can't be read: it was deleted, or
@@ -1436,10 +1532,16 @@ final class IslandStore {
         byID[id] = nil
       }
       var next = latest
-      next.pullRequests = byID.values.sorted { $0.updatedAt > $1.updatedAt }
       next.fetchedAt = Date()
       next.searchFingerprint = fingerprint
-      try apply(next)
+      if updated.isEmpty && changed.isEmpty {
+        // Nothing changed: no events to find and nothing new to save. The time it was checked
+        // shows from memory; the saved copy catches up with the next change.
+        setGitHub(next)
+      } else {
+        next.pullRequests = byID.values.sorted { $0.updatedAt > $1.updatedAt }
+        try apply(next)
+      }
       githubError = nil
     } catch {
       lastGitHubRefresh = Date()
@@ -1451,10 +1553,25 @@ final class IslandStore {
 
   /// Refreshes the active PRs by ID, between full refreshes. Quiet when nothing changed.
   func refreshActive() async {
-    guard !githubRefreshing, !isDemo, githubError == nil, let current = github else { return }
-    let ids = current.pullRequests.filter { $0.isActive() }.map(\.id)
-    lastActiveRefresh = Date()
+    guard !githubRefreshing, !activeRefreshing, !isDemo, githubError == nil, let current = github
+    else { return }
+    // Checks running or merging: every time. Recently edited, or set to merge once allowed:
+    // every 30 seconds or so; those rarely change faster than that.
+    let now = Date()
+    let steadyDue =
+      now.timeIntervalSince(lastSteadyRefresh) >= max(settings.activeRefreshSeconds * 3, 30)
+    let ids = current.pullRequests.filter {
+      switch $0.refreshPace(at: now) {
+      case .fast: true
+      case .steady: steadyDue
+      case nil: false
+      }
+    }.map(\.id)
+    lastActiveRefresh = now
+    if steadyDue { lastSteadyRefresh = now }
     guard !ids.isEmpty else { return }
+    activeRefreshing = true
+    defer { activeRefreshing = false }
     do {
       let updated = try await githubService.pullRequests(ids: ids, login: current.login)
       await pace()
