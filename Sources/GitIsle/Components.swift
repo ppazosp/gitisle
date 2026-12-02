@@ -112,6 +112,16 @@ enum Motion {
   /// Shrinking must not overshoot: a bounce below the resting size exposes what is behind it.
   static let collapse = Animation.spring(response: 0.2, dampingFraction: 1)
   static let snappy = Animation.snappy(duration: 0.18)
+  /// Every hover look fades in and out with this, so the island answers the pointer the same
+  /// way everywhere.
+  static let hover = Animation.easeOut(duration: 0.15)
+}
+
+extension View {
+  /// Tracks the pointer for a hover look, eased with `Motion.hover` rather than switched.
+  func smoothHover(_ hovered: Binding<Bool>) -> some View {
+    onHover { inside in withAnimation(Motion.hover) { hovered.wrappedValue = inside } }
+  }
 }
 
 extension AnyTransition {
@@ -378,7 +388,7 @@ struct PreviewChip: View {
         globe(Palette.update)
       }
       .buttonStyle(.plain)
-      .onHover { hovered = $0 }
+      .smoothHover($hovered)
       .hint("Open preview")
       .accessibilityLabel("Open the \(preview.name) preview")
     } else if ready.count > 1 {
@@ -398,7 +408,7 @@ struct PreviewChip: View {
         WhenOpen { open in globe(Palette.update, count: ready.count, lit: open) }
       }
       .fixedSize()
-      .onHover { hovered = $0 }
+      .smoothHover($hovered)
       .hint("Open preview")
       .accessibilityLabel("Open a preview")
     } else if pr.previews?.contains(where: { $0.state == .building }) == true {
@@ -474,7 +484,7 @@ struct MeasuredColumn<Content: View>: View {
   let onHeight: (CGFloat) -> Void
 
   var body: some View {
-    ScrollView {
+    IslandScroll {
       if fixedHeight != nil {
         content
       } else {
@@ -485,7 +495,6 @@ struct MeasuredColumn<Content: View>: View {
         }
       }
     }
-    .scrollIndicators(.never)
     .frame(height: fixedHeight, alignment: .top)
     .onChange(of: fixedHeight, initial: true) { _, height in
       if let height { onHeight(height) }
@@ -522,15 +531,21 @@ struct SectionHeader: View {
 struct HintModifier: ViewModifier {
   let text: String
   @Environment(IslandStore.self) private var store: IslandStore?
-  @State private var frame: CGRect = .zero
+  /// Where the control is, kept outside SwiftUI's state: it moves on every frame of a scroll,
+  /// and redrawing each control with a hint on each of those frames makes scrolling stutter.
+  @State private var place = Place()
   @State private var hovering = false
+
+  final class Place {
+    var frame: CGRect = .zero
+  }
 
   func body(content: Content) -> some View {
     content
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .named(ChecksPreview.space))
-      } action: {
-        frame = $0
+      } action: { [place] in
+        place.frame = $0
       }
       .onHover { inside in
         hovering = inside
@@ -539,8 +554,8 @@ struct HintModifier: ViewModifier {
       .task(id: hovering) {
         guard hovering else { return }
         do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
-        guard hovering, frame != .zero else { return }
-        store?.showHint(text, at: frame)
+        guard hovering, place.frame != .zero else { return }
+        store?.showHint(text, at: place.frame)
       }
       // A click acts, so the hint has done its job.
       .simultaneousGesture(TapGesture().onEnded { store?.hideHint(text) })
@@ -587,13 +602,16 @@ struct HintLayer: View {
               let y = below + d.height > size.height - 6 ? hint.anchor.minY - 6 - d.height : below
               return -y
             }
-            .transition(.opacity)
+            // Eases in from just above its place, and out the same way.
+            .transition(
+              .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: -3))
+            )
             .id(hint)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
       }
     }
-    .animation(.easeOut(duration: 0.12), value: store.hint)
+    .animation(.easeOut(duration: 0.18), value: store.hint)
   }
 }

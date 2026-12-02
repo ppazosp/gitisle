@@ -82,12 +82,12 @@ struct IslandMetrics: Equatable {
   }
   /// The usual limit before expanded content scrolls.
   var maxExpandedHeight: CGFloat { 560 }
-  /// Settings may grow with the screen so its cards fit before it needs to scroll.
-  var maxSettingsHeight: CGFloat { min(860, max(maxExpandedHeight, screenHeight - 140)) }
+  /// Settings and a PR's page may grow with the screen, so more fits before they scroll.
+  var maxTallHeight: CGFloat { min(860, max(maxExpandedHeight, screenHeight - 140)) }
 
   /// The transparent window holds the widest board and the tallest island, plus shadow.
   var panelSize: CGSize {
-    CGSize(width: boardWidth(columns: 4) + 2 * ear + 80, height: maxSettingsHeight + topGap + 60)
+    CGSize(width: boardWidth(columns: 4) + 2 * ear + 80, height: maxTallHeight + topGap + 60)
   }
 
   func cornerRadius(for presentation: IslandStore.Presentation) -> CGFloat {
@@ -113,11 +113,27 @@ final class IslandPanel: NSPanel {
     super.sendEvent(event)
     // Let the click reach its control first. SwiftUI can move the first responder during dispatch.
     if clickedOutsideSearch { activitySearchField?.endSearchEditing() }
+    if Self.mouseDownEvents.contains(event.type) { endEditingOutside(event) }
   }
 
   override func resignKey() {
     activitySearchField?.endSearchEditing()
+    makeFirstResponder(nil)
     super.resignKey()
+  }
+
+  /// Any other text box, such as a comment's, stops editing when a click lands outside it, so
+  /// its cursor doesn't keep blinking in a box you've left.
+  private func endEditingOutside(_ event: NSEvent) {
+    guard let editor = firstResponder as? NSTextView else { return }
+    // A one-line field edits through a shared editor whose delegate is the field itself.
+    let box =
+      (editor.isFieldEditor ? editor.delegate as? NSView : nil)
+      ?? editor.enclosingScrollView ?? editor
+    guard box.window === self,
+      !box.bounds.contains(box.convert(event.locationInWindow, from: nil))
+    else { return }
+    makeFirstResponder(nil)
   }
 
   fileprivate static let mouseDownEvents: Set<NSEvent.EventType> = [

@@ -109,14 +109,13 @@ struct ChecksPopover: View {
     VStack(alignment: .leading, spacing: 0) {
       header(checks)
       if let checks, !checks.isEmpty {
-        ScrollView {
+        IslandScroll {
           VStack(spacing: 0) {
             ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
               CheckLine(check: check)
             }
           }
         }
-        .scrollIndicators(.automatic)
         .frame(height: CGFloat(min(checks.count, Self.rows)) * CheckLine.height)
       } else {
         HStack(spacing: 8) {
@@ -202,7 +201,7 @@ private struct PreviewLine: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(help)
     .accessibilityLabel(help)
   }
@@ -290,7 +289,7 @@ private struct CheckLine: View {
     }
     .buttonStyle(.plain)
     .disabled(check.url == nil)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(check.url == nil ? check.title : "Open log")
   }
 }

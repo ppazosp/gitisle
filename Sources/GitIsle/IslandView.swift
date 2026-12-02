@@ -148,7 +148,8 @@ struct IslandView: View {
       return CGSize(
         width: width + 2 * metrics.ear,
         height: min(
-          store.showingSettings ? metrics.maxSettingsHeight : metrics.maxExpandedHeight,
+          // Settings and a PR's page grow with the screen, so more of them shows at once.
+          store.showingSettings || details ? metrics.maxTallHeight : metrics.maxExpandedHeight,
           chrome + max(contentHeight, ExpandedIsland.repositoryPickerHeight(store))))
     }
   }
@@ -290,9 +291,14 @@ private struct CompactBar: View {
     } label: {
       Image(systemName: symbol).font(.system(size: 10, weight: .bold))
         .foregroundStyle(.white.opacity(0.6))
-        .frame(width: 22, height: 26).contentShape(Rectangle())
+        .frame(width: 22, height: metrics.closedHeight)
+        // The arrow's click reaches out to the island's edge, so a click just beside it steps
+        // through live PRs instead of falling through to the bar and opening one on GitHub.
+        .padding(offset < 0 ? .leading : .trailing, metrics.livePadding)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .padding(offset < 0 ? .leading : .trailing, -metrics.livePadding)
     .accessibilityLabel(offset < 0 ? "Previous live pull request" : "Next live pull request")
   }
 
@@ -668,6 +674,9 @@ private struct ExpandedIsland: View {
   @Bindable var store: IslandStore
   let metrics: IslandMetrics
   @Binding var contentHeight: CGFloat
+  /// The open dropdown's frame, and whether the pointer has left it and its control.
+  @State private var dropdownFrame: CGRect = .zero
+  @State private var pointerLeftDropdown = false
 
   static let headerHeight: CGFloat = 54
   static let filterBarHeight: CGFloat = 36
@@ -797,8 +806,20 @@ private struct ExpandedIsland: View {
             // A click anywhere else closes the dropdown without acting on what's under it.
             Color.black.opacity(0.001).contentShape(Rectangle())
               .onTapGesture { withAnimation(Motion.snappy) { store.dropdown = nil } }
+              // One opened by hovering closes when the pointer leaves its control and the list.
+              // The gap between them counts as inside, so moving across it keeps it open.
+              .onContinuousHover(coordinateSpace: .named(Dropdown.space)) { phase in
+                guard dropdown.closesOnUnhover, case .active(let point) = phase else { return }
+                let inside = dropdown.anchor.union(dropdownFrame).insetBy(dx: -6, dy: -6)
+                pointerLeftDropdown = !inside.contains(point)
+              }
             DropdownMenu(dropdown: dropdown) {
               withAnimation(Motion.snappy) { store.dropdown = nil }
+            }
+            .onGeometryChange(for: CGRect.self) {
+              $0.frame(in: .named(Dropdown.space))
+            } action: {
+              dropdownFrame = $0
             }
             // Placed by its own size, so it lines up with its control however wide it is.
             .alignmentGuide(.leading) { -placement.x(width: $0.width, in: size) }
@@ -806,6 +827,12 @@ private struct ExpandedIsland: View {
             .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
           }
           .transition(.opacity)
+          .task(id: pointerLeftDropdown) {
+            guard pointerLeftDropdown else { return }
+            do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
+            withAnimation(Motion.snappy) { store.dropdown = nil }
+          }
+          .onDisappear { pointerLeftDropdown = false }
         }
       }
     }
@@ -901,6 +928,11 @@ private struct ExpandedIsland: View {
       .disabled(refreshing || store.isDemo)
       status.font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
       Spacer()
+      if let budget = store.githubBudget
+        ?? (store.isDemo ? RateBudget(remaining: 3620, resetAt: Date() + 1380) : nil)
+      {
+        QuotaBar(budget: budget).padding(.trailing, 6)
+      }
       FooterButton(glyph: .gear, label: "GitIsle settings") {
         withAnimation(Motion.snappy) { store.showingSettings.toggle() }
       }
@@ -934,6 +966,77 @@ private struct ExpandedIsland: View {
     } else {
       Text("Waiting for GitHub")
     }
+  }
+}
+
+/// How much of GitHub's hourly budget is left: a thin bar that empties as points go, amber
+/// under a quarter and red near the end. Hovering explains it beside the bar.
+private struct QuotaBar: View {
+  let budget: RateBudget
+  @State private var hovered = false
+
+  var body: some View {
+    // What's left: full at the start of the hour, emptying as points go.
+    let left = 1 - budget.used
+    let color: Color =
+      left <= 0.05 ? Palette.failed : left <= 0.25 ? Palette.merging : .white.opacity(0.45)
+    Capsule().fill(.white.opacity(hovered ? 0.16 : 0.1))
+      .frame(width: 44, height: 5)
+      .overlay(alignment: .leading) {
+        Capsule().fill(color).frame(width: max(left > 0 ? 3 : 0, 44 * left), height: 5)
+      }
+      .padding(.vertical, 8).padding(.horizontal, 4)
+      .contentShape(Rectangle())
+      // Hovering explains it beside the bar: what it counts, and when it starts over.
+      // Its bottom lines up with the bar's, so it grows upward and stays inside the island.
+      .overlay(alignment: .bottomTrailing) {
+        if hovered {
+          QuotaTip(budget: budget)
+            .fixedSize()
+            .offset(x: -60, y: 2)
+            .transition(.opacity.combined(with: .offset(x: 4)))
+            .allowsHitTesting(false)
+        }
+      }
+      .smoothHover($hovered)
+      .animation(Motion.hover, value: left)
+      .accessibilityElement()
+      .accessibilityLabel("GitHub API quota")
+      .accessibilityValue(
+        "\(budget.remaining) of \(budget.limit) points left, resets \(QuotaTip.reset(budget))")
+  }
+}
+
+/// What the quota bar counts, how much is left, and when GitHub starts the hour over.
+private struct QuotaTip: View {
+  let budget: RateBudget
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 30)) { _ in
+      VStack(alignment: .leading, spacing: 3) {
+        Text("GitHub API quota").font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.9))
+        Text(
+          "\(budget.remaining.formatted()) of \(budget.limit.formatted()) points left this hour"
+        )
+        Text("Resets \(Self.reset(budget))")
+      }
+      .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.55))
+      .padding(.horizontal, 9).padding(.vertical, 7)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.popover))
+      .overlay(
+        RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline)
+      )
+      .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
+    }
+  }
+
+  /// "in 23 min at 10:41", or "now" once the hour is up.
+  static func reset(_ budget: RateBudget, now: Date = Date()) -> String {
+    let minutes = Int((budget.resetAt.timeIntervalSince(now) / 60).rounded(.up))
+    guard minutes > 0 else { return "now" }
+    let time = budget.resetAt.formatted(date: .omitted, time: .shortened)
+    return "in \(minutes) min, at \(time)"
   }
 }
 
@@ -971,7 +1074,7 @@ private struct RepositoryButton: View {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain).fixedSize()
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .anchorPreference(key: RepositoryButtonBounds.self, value: .bounds) { $0 }
     .accessibilityLabel("Repository filter")
     .accessibilityValue(
@@ -1011,7 +1114,7 @@ struct RepositoryPicker: View {
         store.repositoryFilter = []
       }
       Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
-      ScrollView {
+      IslandScroll {
         VStack(spacing: 0) {
           ForEach(store.repositoryChoices, id: \.name) { choice in
             PickerRow(selected: store.repositoryFilter.contains(choice.name)) {
@@ -1027,7 +1130,6 @@ struct RepositoryPicker: View {
           }
         }
       }
-      .scrollIndicators(.automatic)
       .frame(
         height: CGFloat(min(max(store.repositoryChoices.count, 1), Self.maxRows)) * Self.rowHeight
       )
@@ -1081,7 +1183,7 @@ struct PickerRow<Label: View>: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
   }
 }
@@ -1159,7 +1261,7 @@ struct FooterButton: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(tint ?? .white.opacity(hovered ? 0.9 : 0.55))
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .hint(label)
     .accessibilityLabel(label)
   }

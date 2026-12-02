@@ -350,7 +350,7 @@ private struct ScreenCard: View {
     }
     .buttonStyle(.plain)
     .disabled(placeholder)
-    .onHover { hovered = $0 }
+    .smoothHover($hovered)
     .accessibilityLabel(screen.name)
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
   }

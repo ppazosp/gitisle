@@ -107,6 +107,15 @@ public struct PullRequestDetails: Equatable, Sendable {
     self.fetchedAt = fetchedAt
   }
 
+  /// How long to wait before reading a page again that was read at `fetchedAt`: nothing once
+  /// the refresh interval has passed, the rest of it before then.
+  public static func refetchDelay(
+    fetchedAt: Date, interval: TimeInterval, now: Date = Date()
+  ) -> TimeInterval {
+    let age = now.timeIntervalSince(fetchedAt)
+    return age < 0 ? interval : max(0, interval - age)
+  }
+
   /// Failed checks first: real failures with errors to read, then those without, then checks
   /// that only sum up the others. Running checks follow, then everything else.
   public var sortedChecks: [Check] { Check.sorted(checks) }

@@ -445,10 +445,19 @@ public struct GitHubSnapshot: Codable, Sendable {
 public struct RateBudget: Equatable, Sendable {
   public var remaining: Int
   public var resetAt: Date
+  /// Points per hour: 5,000 for most accounts.
+  public var limit: Int
 
-  public init(remaining: Int, resetAt: Date) {
+  public init(remaining: Int, resetAt: Date, limit: Int = 5000) {
     self.remaining = remaining
     self.resetAt = resetAt
+    self.limit = limit
+  }
+
+  /// The share of the hour's points spent so far, from 0 to 1.
+  public var used: Double {
+    guard limit > 0 else { return 0 }
+    return min(1, max(0, Double(limit - remaining) / Double(limit)))
   }
 }
 

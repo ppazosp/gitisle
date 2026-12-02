@@ -166,3 +166,22 @@ struct PullRequestDetailsTests {
     #expect(Check.outcome(state: "ERROR") == .failed && Check.outcome(state: "PENDING") == .running)
   }
 }
+
+struct RefreshBudgetTests {
+  @Test func aPageReadMomentsAgoWaitsOutTheRestOfItsInterval() {
+    let now = Date()
+    // Read 4 seconds ago with a 10 second refresh: wait 6 more, no read on return.
+    #expect(
+      PullRequestDetails.refetchDelay(fetchedAt: now - 4, interval: 10, now: now) == 6)
+    // Older than the interval: read right away.
+    #expect(PullRequestDetails.refetchDelay(fetchedAt: now - 30, interval: 10, now: now) == 0)
+    // A clock that moved backwards waits one interval rather than reading in a loop.
+    #expect(PullRequestDetails.refetchDelay(fetchedAt: now + 5, interval: 10, now: now) == 10)
+  }
+
+  @Test func theBudgetSaysHowMuchOfTheHourIsSpent() {
+    #expect(RateBudget(remaining: 5000, resetAt: Date()).used == 0)
+    #expect(RateBudget(remaining: 1250, resetAt: Date()).used == 0.75)
+    #expect(RateBudget(remaining: 0, resetAt: Date(), limit: 0).used == 0)
+  }
+}

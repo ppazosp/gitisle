@@ -204,7 +204,7 @@ public actor GitHubService {
     """
     query($search: String!, $after: String) {
       viewer { login }
-      rateLimit { remaining resetAt }
+      rateLimit { limit remaining resetAt }
       search(query: $search, type: ISSUE, first: \(first), after: $after) {
         nodes { ...PRFields }
         pageInfo { hasNextPage endCursor }
@@ -283,7 +283,7 @@ public actor GitHubService {
     let query = """
       query(\(declarations)) {
         viewer { login }
-        rateLimit { remaining resetAt }
+        rateLimit { limit remaining resetAt }
         \(fields.joined(separator: "\n"))
       }
       """
@@ -317,7 +317,7 @@ public actor GitHubService {
       let batch = Array(ids[chunk..<min(chunk + 100, ids.count)])
       let response = try await request(
         query: """
-          query($ids: [ID!]!) { viewer { login } rateLimit { remaining resetAt }
+          query($ids: [ID!]!) { viewer { login } rateLimit { limit remaining resetAt }
             nodes(ids: $ids) { ...PRFields } }
           \(Self.activeFields)
           """,
@@ -352,7 +352,8 @@ public actor GitHubService {
       let remaining = limit["remaining"] as? Int,
       let reset = (limit["resetAt"] as? String).flatMap(Dates.parse)
     {
-      budget = RateBudget(remaining: remaining, resetAt: reset)
+      budget = RateBudget(
+        remaining: remaining, resetAt: reset, limit: limit["limit"] as? Int ?? 5000)
     }
     var errors = json["errors"] as? [[String: Any]] ?? []
     // A deleted PR or lost access shows up as a missing node; the rest of the batch is fine.
@@ -464,7 +465,7 @@ extension GitHubService {
   public func details(of pr: PullRequest) async throws -> PullRequestDetails {
     let query = """
       query($id: ID!) {
-        rateLimit { remaining resetAt }
+        rateLimit { limit remaining resetAt }
         node(id: $id) { ... on PullRequest {
           id author { login avatarUrl(size: 64) } baseRefName headRefName createdAt
           additions deletions changedFiles
@@ -606,7 +607,7 @@ extension GitHubService {
     let response = try await request(
       query: """
         query($id: ID!) {
-          rateLimit { remaining resetAt }
+          rateLimit { limit remaining resetAt }
           node(id: $id) { ... on PullRequest { \(commit) } }
         }
         """,

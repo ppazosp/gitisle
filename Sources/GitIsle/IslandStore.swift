@@ -311,6 +311,17 @@ final class IslandStore {
       return
     }
     detailsTask = Task { [weak self] in
+      // Back on a page read moments ago: what's shown is still fresh, so wait out the rest of
+      // the refresh interval instead of spending a point on the same answer.
+      if let self, let pr = detailsPullRequest, pr.id == id,
+        let last = pullRequestDetails[id]?.fetchedAt
+      {
+        let delay = PullRequestDetails.refetchDelay(
+          fetchedAt: last, interval: detailsRefreshInterval(pr))
+        if delay > 0 {
+          do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+        }
+      }
       while !Task.isCancelled {
         guard let self, let pr = detailsPullRequest, pr.id == id else { return }
         do {
@@ -322,10 +333,15 @@ final class IslandStore {
           if pullRequestDetails[id] == nil { detailsError = error.localizedDescription }
         }
         await pace()
-        let wait = pr.isActive() ? max(settings.activeRefreshSeconds, 10) : 60
-        do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+        do { try await Task.sleep(for: .seconds(detailsRefreshInterval(pr))) } catch { return }
       }
     }
+  }
+
+  /// How often an open page reads its PR again: as the active refresh setting for an open PR,
+  /// never faster than 10 seconds, and once a minute for a closed or merged one.
+  private func detailsRefreshInterval(_ pr: PullRequest) -> TimeInterval {
+    pr.isActive() ? max(settings.activeRefreshSeconds, 10) : 60
   }
 
   private static func savedRepositoryFilter() -> Set<String> {
@@ -420,6 +436,8 @@ final class IslandStore {
   @ObservationIgnored private var githubPausedUntil: Date?
   /// Little of the hourly budget is left, so refresh slowly until it resets.
   @ObservationIgnored private var githubBudgetLow = false
+  /// GitHub's hourly GraphQL budget as of the last answer, for the footer's quota bar.
+  private(set) var githubBudget: RateBudget?
   /// The Mac is asleep, its screens are off, or the session is locked: nobody is looking.
   @ObservationIgnored private var away = false
   @ObservationIgnored private var systemObservers: [NSObjectProtocol] = []
@@ -796,6 +814,7 @@ final class IslandStore {
   /// Slows down when GitHub's budget runs low, and waits when GitHub says to.
   private func pace(after error: Error? = nil) async {
     if let budget = await githubService.budget {
+      if githubBudget != budget { githubBudget = budget }
       githubBudgetLow = budget.remaining < 300
       if budget.remaining == 0 { githubPausedUntil = budget.resetAt }
     }
@@ -1532,7 +1551,8 @@ final class IslandStore {
       reviews: [
         .init(author: "lena", state: "APPROVED", submittedAt: now.addingTimeInterval(-5400))
       ],
-      commentCount: 4, checks: checks, previews: pr.previews ?? [], fetchedAt: now)
+      commentCount: 4, checks: checks, previews: pr.previews ?? [],
+      fetchedAt: now)
   }
 
   /// Example data only: the diff every example file shows.
