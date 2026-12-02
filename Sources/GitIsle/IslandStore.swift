@@ -96,8 +96,8 @@ final class IslandStore {
     let anchor: CGRect
   }
 
-  func showHint(_ text: String, at anchor: CGRect) {
-    guard dropdown == nil, !text.isEmpty else { return }
+  func showHint(_ text: String, at anchor: CGRect, inDropdown: Bool = false) {
+    guard dropdown == nil || inDropdown, !text.isEmpty else { return }
     hint = Hint(text: text, anchor: anchor)
   }
 

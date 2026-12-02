@@ -531,6 +531,7 @@ struct SectionHeader: View {
 struct HintModifier: ViewModifier {
   let text: String
   @Environment(IslandStore.self) private var store: IslandStore?
+  @Environment(\.inDropdown) private var inDropdown
   /// Where the control is, kept outside SwiftUI's state: it moves on every frame of a scroll,
   /// and redrawing each control with a hint on each of those frames makes scrolling stutter.
   @State private var place = Place()
@@ -555,7 +556,7 @@ struct HintModifier: ViewModifier {
         guard hovering else { return }
         do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
         guard hovering, !text.isEmpty, place.frame != .zero else { return }
-        store?.showHint(text, at: place.frame)
+        store?.showHint(text, at: place.frame, inDropdown: inDropdown)
       }
       // A click acts, so the hint has done its job.
       .simultaneousGesture(TapGesture().onEnded { store?.hideHint(text) })
