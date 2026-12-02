@@ -175,9 +175,10 @@ struct StackShareCard: View {
           Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
           Spacer(minLength: 8)
           Text(verbatim: "#\(pr.number)").font(
-            .system(size: columns == 1 ? 24 : 20, weight: .medium)
+            .system(size: columns == 1 ? 24 : 19, weight: .medium)
           )
           .foregroundStyle(.white.opacity(0.4)).fixedSize()
+          lines(pr, size: columns == 1 ? 23 : 18)
         }
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
         .overlay(alignment: .bottom) {
@@ -233,6 +234,17 @@ struct StackShareCard: View {
     }
   }
 
+  /// "+342 −61" for a row, compact.
+  @ViewBuilder private func lines(_ pr: PullRequest, size: CGFloat) -> some View {
+    if let added = pr.additions, let removed = pr.deletions {
+      HStack(spacing: 6) {
+        Text("+\(ShareCard.count(added))").foregroundStyle(Palette.open)
+        Text("−\(ShareCard.count(removed))").foregroundStyle(Palette.failed)
+      }
+      .font(.system(size: size, weight: .medium)).monospacedDigit().fixedSize()
+    }
+  }
+
   /// "#428", with the repository's name when the card spans several.
   private func reference(_ pr: PullRequest) -> String {
     guard repositories.count > 1 else { return "#\(pr.number)" }
@@ -250,19 +262,18 @@ struct StackShareCard: View {
     }
   }
 
-  /// Totals over the sea: lines added and removed across every PR on the card.
+  /// The lines added and removed across every PR on the card, over the sea at the bottom
+  /// right.
   private var footer: some View {
     let added = pullRequests.compactMap(\.additions).reduce(0, +)
     let removed = pullRequests.compactMap(\.deletions).reduce(0, +)
-    return HStack(spacing: 26) {
-      HStack(spacing: 14) {
-        Text("+\(ShareCard.count(added))")
-        Text("−\(ShareCard.count(removed))")
-      }
-      .font(.system(size: 28, weight: .bold)).monospacedDigit()
+    return HStack(spacing: 14) {
       Spacer()
-      Text("GitIsle").font(.system(size: 24, weight: .bold)).opacity(0.85)
+      Text("+\(ShareCard.count(added))")
+      Text("−\(ShareCard.count(removed))")
+      Text("lines").font(.system(size: 22, weight: .semibold)).opacity(0.8)
     }
+    .font(.system(size: 30, weight: .bold)).monospacedDigit()
     .shadow(color: Color(red: 0.05, green: 0.22, blue: 0.4).opacity(0.6), radius: 6, y: 2)
   }
 
