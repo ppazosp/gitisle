@@ -149,7 +149,8 @@ private struct SharePicker: View {
         Button(allPicked ? "Pick none" : "Pick all \(visible.count)") {
           withAnimation(Motion.snappy) {
             if allPicked {
-              store.sharing?.picked.subtract(visible.map(\.id))
+              store.sharing?.picked.subtract(
+                visible.map(\.id).filter { $0 != session.anchor.id })
             } else {
               store.sharing?.picked.formUnion(visible.map(\.id))
             }
@@ -170,7 +171,7 @@ private struct SharePicker: View {
                 ForEach(visible) { pr in
                   PickRow(
                     pr: pr, picked: session.picked.contains(pr.id),
-                    isAnchor: pr.id == session.anchor.id
+                    locked: pr.id == session.anchor.id
                   ) {
                     withAnimation(Motion.snappy) {
                       if store.sharing?.picked.contains(pr.id) == true {
@@ -232,12 +233,15 @@ private struct SharePicker: View {
 private struct PickRow: View {
   let pr: PullRequest
   let picked: Bool
-  let isAnchor: Bool
+  /// The PR sharing started from: always picked, so it can't be unticked.
+  let locked: Bool
   let toggle: () -> Void
   @State private var hovered = false
 
   var body: some View {
-    Button(action: toggle) {
+    Button {
+      if !locked { toggle() }
+    } label: {
       HStack(spacing: 4) {
         RoundedRectangle(cornerRadius: 4, style: .continuous)
           .fill(picked ? Palette.merged : .clear)
@@ -249,23 +253,20 @@ private struct PickRow: View {
                 .foregroundStyle(.white)
             }
           }
+          // Fainter when it can't be unticked.
+          .opacity(locked ? 0.5 : 1)
           .padding(.leading, 6)
-        PRRowFace(pr: pr, hovered: hovered) {
-          HStack(spacing: 8) {
-            if isAnchor {
-              Text("this PR").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Palette.merged)
-            }
-            (Text("+\(pr.additions ?? 0)").foregroundStyle(Palette.open)
-              + Text(" −\(pr.deletions ?? 0)").foregroundStyle(Palette.failed))
-              .font(.system(size: 11.5, design: .monospaced))
-          }
+        PRRowFace(pr: pr, hovered: hovered && !locked) {
+          (Text("+\(pr.additions ?? 0)").foregroundStyle(Palette.open)
+            + Text(" −\(pr.deletions ?? 0)").foregroundStyle(Palette.failed))
+            .font(.system(size: 11.5, design: .monospaced))
         }
       }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .smoothHover($hovered)
+    .hint(locked ? "The PR you're sharing from is always on the card" : "")
     .accessibilityAddTraits(picked ? .isSelected : [])
   }
 }
@@ -275,6 +276,11 @@ private struct ShareCardPage: View {
   let store: IslandStore
   let session: ShareSession
   @Environment(\.activityHeightLimit) private var heightLimit
+  /// What was just done with the card, "Copied" or "Saved", shown on its button for a moment.
+  @State private var done: String?
+  /// The card flashes, as a camera's shutter, when it's copied or saved.
+  @State private var flashing = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// The room the preview may take: the island's limit less the title box and the buttons.
   private var previewLimit: CGFloat {
@@ -316,17 +322,40 @@ private struct ShareCardPage: View {
             }
           }
         }
+        .overlay {
+          RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(.white.opacity(flashing ? 0.45 : 0))
+            .allowsHitTesting(false)
+        }
+        .scaleEffect(flashing && !reduceMotion ? 0.975 : 1)
         .frame(maxWidth: .infinity)
       HStack(spacing: 8) {
         Spacer()
-        Button("Save…") { store.saveShare() }
-          .buttonStyle(IslandButtonStyle(prominent: false))
-        Button("Copy") {
-          store.copyShare()
+        Button(done == "Saved" ? "Saved" : "Save") {
+          if store.saveShare() { acted("Saved") }
+        }
+        .buttonStyle(IslandButtonStyle(prominent: false))
+        Button(done == "Copied" ? "Copied" : "Copy") {
+          if store.copyShare() { acted("Copied") }
         }
         .buttonStyle(IslandButtonStyle(prominent: true))
       }
+      .animation(Motion.snappy, value: done)
       .disabled(store.shareCardView() == nil)
+    }
+  }
+
+  /// The card flashes and the button says what happened, then both settle back.
+  private func acted(_ word: String) {
+    withAnimation(.easeOut(duration: 0.08)) {
+      flashing = true
+      done = word
+    }
+    Task {
+      try? await Task.sleep(for: .milliseconds(90))
+      withAnimation(.easeOut(duration: 0.4)) { flashing = false }
+      try? await Task.sleep(for: .seconds(1.5))
+      if done == word { done = nil }
     }
   }
 }

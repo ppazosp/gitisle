@@ -609,30 +609,42 @@ final class IslandStore {
   }
 
   /// Puts the card on the clipboard as an image.
-  func copyShare() {
+  /// Puts the card on the clipboard as an image; whether it did.
+  @discardableResult func copyShare() -> Bool {
     guard let png = shareCardPNG() else {
       flash("Couldn't make the share card")
-      return
+      return false
     }
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setData(png, forType: .png)
     flash("Share card copied")
+    return true
   }
 
-  func saveShare() {
-    guard let session = sharing, let png = shareCardPNG() else {
+  /// Writes the card to Downloads, under a name not taken yet; whether it did. A save panel
+  /// would open behind the island, which sits above every window, and block the app.
+  @discardableResult func saveShare() -> Bool {
+    guard let session = sharing, let png = shareCardPNG(),
+      let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    else {
       flash("Couldn't make the share card")
-      return
+      return false
     }
-    let panel = NSSavePanel()
-    panel.allowedContentTypes = [.png]
-    panel.nameFieldStringValue = session.fileName
-    NSApp.activate()
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    let name = (session.fileName as NSString).deletingPathExtension
+    var file = folder.appending(path: "\(name).png")
+    var copy = 2
+    while FileManager.default.fileExists(atPath: file.path) {
+      file = folder.appending(path: "\(name) \(copy).png")
+      copy += 1
+    }
     do {
-      try png.write(to: url, options: .atomic)
-      flash("Share card saved")
-    } catch { flash("Couldn't save the share card") }
+      try png.write(to: file, options: .withoutOverwriting)
+      flash("Saved to Downloads as \(file.lastPathComponent)")
+      return true
+    } catch {
+      flash("Couldn't save the share card")
+      return false
+    }
   }
 
   func openDetails(_ pr: PullRequest) {
