@@ -117,12 +117,13 @@ struct ShareView: View {
 private struct SharePicker: View {
   let store: IslandStore
   let session: ShareSession
-  @State private var listHeight: CGFloat = 0
   @Environment(\.activityHeightLimit) private var heightLimit
 
-  /// The room the list may take: the island's limit less the page's other rows.
-  private var listLimit: CGFloat {
-    max(120, heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 26 - 20)
+  /// The list's height: fixed, whatever it holds or while it loads, so the island doesn't
+  /// shrink and grow as rows arrive. As tall as the island allows, up to about eight rows.
+  private var listHeight: CGFloat {
+    min(
+      400, max(120, heightLimit - ShareView.padding.top - ShareView.padding.bottom - 28 - 26 - 20))
   }
 
   var body: some View {
@@ -164,7 +165,7 @@ private struct SharePicker: View {
           if visible.isEmpty {
             Text(candidates.isEmpty ? "Nothing merged in this time." : "No PR matches.")
               .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.45))
-              .frame(maxWidth: .infinity, minHeight: 90)
+              .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
           } else {
             ScrollView {
               VStack(spacing: 2) {
@@ -183,22 +184,17 @@ private struct SharePicker: View {
                   }
                 }
               }
-              .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-              } action: {
-                listHeight = $0
-              }
             }
             .scrollIndicators(.never)
-            .frame(height: min(listHeight, listLimit))
+            .frame(height: listHeight)
           }
         } else if let error = session.error {
           Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
-            .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 90)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
         } else {
-          // About as tall as the list will be, so it doesn't jump when the list arrives.
           ProgressView().controlSize(.small)
-            .frame(maxWidth: .infinity, minHeight: min(listLimit, 300))
+            .frame(maxWidth: .infinity, minHeight: listHeight, maxHeight: listHeight)
         }
       }
       HStack(spacing: 8) {
