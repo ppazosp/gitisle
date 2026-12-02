@@ -1602,6 +1602,8 @@ final class IslandStore {
     showingSettings = false
     whatsNew = tour
     expanded = true
+    // Seen once it opens, so quitting halfway doesn't bring it back on the next launch.
+    if !force { update { $0.lastSeenVersion = WhatsNewTour.currentVersion } }
   }
 
   /// Done and Skip both mark this version's notes seen.

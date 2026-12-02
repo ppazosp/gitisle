@@ -8,6 +8,8 @@ struct WhatsNewPage: Equatable {
   let text: String
   /// The picture's name in the app's resources, without its extension.
   let image: String
+  /// On the first page, the version it introduces, drawn in place of a picture.
+  var cover: String?
 }
 
 /// "What's new" after an update: each release's new features since the one last seen, a
@@ -69,7 +71,7 @@ struct WhatsNewTour: Equatable {
     let pages = versions.flatMap { Self.releases[$0] ?? [] }
     guard let newest = versions.last, !pages.isEmpty else { return nil }
     version = newest
-    self.pages = pages
+    self.pages = [Self.cover(newest, features: pages.count)] + pages
   }
 
   private init(version: String, pages: [WhatsNewPage]) {
@@ -83,7 +85,15 @@ struct WhatsNewTour: Equatable {
       let newest = releases.keys.max(by: { AppRelease.isNewer($1, than: $0) }),
       let pages = releases[newest]
     else { return nil }
-    return WhatsNewTour(version: newest, pages: pages)
+    return WhatsNewTour(version: newest, pages: [cover(newest, features: pages.count)] + pages)
+  }
+
+  /// The first page: the version, big, under confetti, and how many features follow.
+  static func cover(_ version: String, features: Int) -> WhatsNewPage {
+    WhatsNewPage(
+      title: "GitIsle \(version) is here",
+      text: "\(features) new things to show you. Skip whenever you like.",
+      image: "", cover: version)
   }
 }
 
@@ -96,7 +106,11 @@ struct WhatsNewView: View {
     MeasuredColumn {
       if let tour = store.whatsNew {
         VStack(alignment: .leading, spacing: 12) {
-          WhatsNewPicture(name: tour.page.image)
+          if let version = tour.page.cover {
+            WhatsNewCover(version: version)
+          } else {
+            WhatsNewPicture(name: tour.page.image)
+          }
           Text(tour.page.title).font(.system(size: 20, weight: .semibold))
           // Room for two lines on every page, for the same reason.
           Text(tour.page.text).font(.system(size: 13.5))
@@ -113,6 +127,28 @@ struct WhatsNewView: View {
       contentHeight = $0
     }
     .animation(Motion.snappy, value: store.whatsNew?.index)
+  }
+}
+
+/// The first page's picture: confetti over the version, in a box as tall as the pictures.
+private struct WhatsNewCover: View {
+  let version: String
+
+  var body: some View {
+    VStack(spacing: 10) {
+      Text("🎉").font(.system(size: 84))
+      Text(version).font(.system(size: 44, weight: .bold)).monospacedDigit()
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: 280)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.04))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+    )
+    .accessibilityHidden(true)
   }
 }
 
