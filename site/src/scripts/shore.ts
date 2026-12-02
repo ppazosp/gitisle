@@ -173,11 +173,12 @@ export function startShore(
     context.restore();
   };
 
-  // A few crabs on the wet sand, each walking sideways for a while, then stopping. They run
+  // Crabs on the wet sand, each walking sideways for a while, then stopping. They run
   // from the pointer. Positions are fractions of the shore, so they survive resizes.
   type Crab = { at: number; dir: number; speed: number; walk: number; step: number; fear: number };
-  const crabs: Crab[] = [0.18, 0.47, 0.62, 0.86].map((at, i) => ({
-    at,
+  // Three of them, somewhere new on every visit: one in each third of the shore.
+  const crabs: Crab[] = [0, 1, 2].map((i) => ({
+    at: (i + 0.15 + Math.random() * 0.7) / 3,
     dir: i % 2 ? 1 : -1,
     speed: 0,
     walk: (i * 1.7) % 3,

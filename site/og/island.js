@@ -112,8 +112,10 @@
   };
   const shore = outline(26 * ring);
   const size = Number(canvas.dataset.crabSize || 1.4);
+  // Each crab a little turned and mid-step in its own way, so they don't line up.
+  const turn = [0.35, -0.25, 0.15];
   (canvas.dataset.crabs || '').split(' ').filter(Boolean).forEach((f, i) => {
     const [x, y, nx, ny] = shore.at(Number(f) * shore.length);
-    crab(x, y, Math.atan2(-nx, ny), size, i * 1.9);
+    crab(x, y, Math.atan2(-nx, ny) + turn[i % 3], size, 0.7 + i * 2.6);
   });
 })();
