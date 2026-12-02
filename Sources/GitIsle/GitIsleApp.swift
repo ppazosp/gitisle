@@ -167,7 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         pullRequests: prs, headline: environment["GITISLE_CARD_TITLE"],
         repoImage: images.values.first, author: environment["GITISLE_CARD_AUTHOR"],
         authorImage: environment["GITISLE_CARD_AUTHOR_AVATAR"].flatMap(
-          NSImage.init(contentsOfFile:)))
+          NSImage.init(contentsOfFile:)),
+        filesTouched: environment["GITISLE_CARD_FILES"].flatMap { Int($0) })
       guard let png = card.png() else { exit(1) }
       do {
         try png.write(to: URL(fileURLWithPath: arguments[index + 2]))

@@ -12,6 +12,9 @@ struct StackShareCard: View {
   var repoImage: NSImage?
   var author: String?
   var authorImage: NSImage?
+  /// How many different files the PRs touch between them. Adding each PR's count would count
+  /// a file once per PR that changes it, so the caller works this out from the file lists.
+  var filesTouched: Int?
 
   var body: some View {
     let added = pullRequests.compactMap(\.additions).reduce(0, +)
@@ -29,7 +32,10 @@ struct StackShareCard: View {
           glyph: .merge),
         .init(value: "+\(ShareCard.count(added))", label: "lines added", color: Palette.open),
         .init(value: "−\(ShareCard.count(removed))", label: "lines removed", color: Palette.failed),
-      ])
+      ]
+        + (filesTouched.map {
+          [.init(value: ShareCard.count($0), label: $0 == 1 ? "file touched" : "files touched")]
+        } ?? []))
   }
 
   /// "useomnia/omnia" for one repository, "useomnia" for one owner's several, else how many.
