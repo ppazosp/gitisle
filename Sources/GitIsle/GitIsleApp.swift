@@ -91,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       store.activitySearch = arguments[index + 1]
     }
     if arguments.contains("--repo-picker"), store.isDemo { store.repositoryPickerOpen = true }
+    // `--fold <id>` folds the example stack whose bottom PR this is.
+    if let index = arguments.firstIndex(of: "--fold"), arguments.count > index + 1, store.isDemo {
+      store.toggleStack(arguments[index + 1])
+    }
     // `--dropdown <id>` opens a dropdown once its control is laid out.
     if let index = arguments.firstIndex(of: "--dropdown"), arguments.count > index + 1,
       store.isDemo

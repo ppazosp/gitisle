@@ -750,7 +750,8 @@ struct PRRow: View {
         numberHovered = true
       }
     }
-    .hint("Open PR")
+    // On the row, not its icon: a hint inside the row's label takes the click on it.
+    .hint(pile == nil ? "Open PR" : "Open stack")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
@@ -1198,7 +1199,7 @@ private struct StackIcon: View {
   let pile: [PullRequest]
 
   var body: some View {
-    Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14, weight: .medium))
+    Image(systemName: "square.stack.3d.up").font(.system(size: 14, weight: .medium))
       .foregroundStyle(StackCount.color(pile))
       // On the stack's lower corner in grey, outlined in black so it reads over any colour.
       .overlay(alignment: .bottomTrailing) {
@@ -1213,7 +1214,6 @@ private struct StackIcon: View {
           .fixedSize()
           .offset(x: 2, y: 3)
       }
-      .hint("Open stack")
   }
 }
 
