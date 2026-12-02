@@ -115,9 +115,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       store.isDemo
     {
       let ids = arguments[index + 1].split(separator: ",").map(String.init)
-      let prs = ids.compactMap { id in store.github?.pullRequests.first { $0.id == id } }
+      // Example data has one merged PR; the card shows merged ones, so these merge in turn.
+      let prs = ids.enumerated().compactMap { offset, id -> PullRequest? in
+        guard var pr = store.github?.pullRequests.first(where: { $0.id == id }) else { return nil }
+        pr.state = "MERGED"
+        pr.mergedAt = Date().addingTimeInterval(-Double(ids.count - offset) * 86_400)
+        return pr
+      }
       let url = URL(fileURLWithPath: arguments[index + 2])
-      guard let png = StackShareCard(pullRequests: prs).png() else { exit(1) }
+      let environment = ProcessInfo.processInfo.environment
+      let card = StackShareCard(
+        pullRequests: prs,
+        layout: environment["GITISLE_CARD_LAYOUT"].flatMap(StackShareCard.Layout.init) ?? .list,
+        headline: environment["GITISLE_CARD_TITLE"])
+      guard let png = card.png() else { exit(1) }
       do {
         try png.write(to: url)
         print("Share card: \(url.path)")

@@ -5,7 +5,20 @@ import SwiftUI
 /// An image of several PRs to post, such as a stack or a week's work, drawn as GitIsle's icon:
 /// the PRs sit in the notch, ringed by sand, foam and sea. 1200 × 630, rendered at twice that.
 struct StackShareCard: View {
+  /// How the notch lays out its PRs.
+  enum Layout: String, CaseIterable {
+    /// One PR a row, across the notch.
+    case list
+    /// Two columns of compact rows, for up to ten PRs.
+    case grid
+    /// One PR a row down a line of merge marks, with when each merged.
+    case timeline
+  }
+
   let pullRequests: [PullRequest]
+  var layout: Layout = .list
+  /// Your own words beside the repository, such as "Shipped this week".
+  var headline: String?
   /// Each repository owner's picture, by repository, read before rendering.
   var ownerImages: [String: NSImage] = [:]
 
@@ -22,7 +35,14 @@ struct StackShareCard: View {
       IslandShore(notch: Self.notch)
       VStack(alignment: .leading, spacing: 0) {
         header
-        rows.padding(.top, 12)
+        Group {
+          switch layout {
+          case .list: rows
+          case .grid: grid
+          case .timeline: timeline
+          }
+        }
+        .padding(.top, 14)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 48).padding(.top, 34).padding(.bottom, 26)
@@ -61,9 +81,17 @@ struct StackShareCard: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.black, lineWidth: 3))
         }
       }
-      Text(title).font(.system(size: 30, weight: .semibold)).lineLimit(1)
-      Text("· \(pullRequests.count) pull requests").font(.system(size: 26, weight: .medium))
-        .foregroundStyle(.white.opacity(0.45)).lineLimit(1).fixedSize()
+      if let headline, !headline.isEmpty {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(headline).font(.system(size: 34, weight: .bold)).lineLimit(1)
+          Text("\(title) · \(pullRequests.count) merged").font(.system(size: 20, weight: .medium))
+            .foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+        }
+      } else {
+        Text(title).font(.system(size: 30, weight: .semibold)).lineLimit(1)
+        Text("· \(pullRequests.count) merged").font(.system(size: 26, weight: .medium))
+          .foregroundStyle(.white.opacity(0.45)).lineLimit(1).fixedSize()
+      }
       Spacer(minLength: 16)
       Image(nsImage: ShareCard.logo).resizable().interpolation(.high)
         .aspectRatio(contentMode: .fit).frame(width: 54, height: 54)
@@ -101,7 +129,7 @@ struct StackShareCard: View {
     return VStack(spacing: 0) {
       ForEach(Array(shown.enumerated()), id: \.element.id) { index, pr in
         HStack(spacing: 18) {
-          GlyphView(glyph: pr.glyph, size: 26).foregroundStyle(pr.glyphColor)
+          GlyphView(glyph: .merge, size: 26).foregroundStyle(Palette.merged)
             .frame(width: 30)
           Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
           Spacer(minLength: 20)
@@ -121,6 +149,80 @@ struct StackShareCard: View {
           .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
           .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
           .padding(.leading, 48)
+      }
+    }
+  }
+
+  /// Two columns of compact PRs: up to ten, the last cell saying how many more past that.
+  private var grid: some View {
+    let limit = 10
+    let overflow = pullRequests.count > limit
+    let shown = Array(pullRequests.prefix(overflow ? limit - 1 : limit))
+    let rowsPerColumn = max(1, Int((Double(shown.count + (overflow ? 1 : 0)) / 2).rounded(.up)))
+    let height = min(96, (Self.listHeight + 20) / CGFloat(rowsPerColumn))
+    return LazyVGrid(
+      columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible(), spacing: 36)],
+      alignment: .leading, spacing: 0
+    ) {
+      ForEach(shown, id: \.id) { pr in
+        HStack(spacing: 14) {
+          GlyphView(glyph: .merge, size: 22).foregroundStyle(Palette.merged)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(pr.title).font(.system(size: 23, weight: .semibold)).lineLimit(1)
+            HStack(spacing: 12) {
+              Text(verbatim: reference(pr)).foregroundStyle(.white.opacity(0.42))
+              changes(pr)
+            }
+            .font(.system(size: 18, weight: .medium))
+          }
+        }
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+      }
+      if overflow {
+        Text("and \(pullRequests.count - shown.count) more")
+          .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+          .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+          .padding(.leading, 36)
+      }
+    }
+  }
+
+  /// Each PR down a line of merge marks, oldest at the top, with when it merged.
+  private var timeline: some View {
+    let overflow = pullRequests.count > Self.maxRows
+    let shown = Array(
+      pullRequests.sorted { ($0.mergedAt ?? .distantPast) < ($1.mergedAt ?? .distantPast) }
+        .suffix(overflow ? Self.maxRows - 1 : Self.maxRows))
+    let rowCount = CGFloat(shown.count + (overflow ? 1 : 0))
+    let height = min(100, Self.listHeight / max(1, rowCount))
+    let titleSize: CGFloat = height >= 90 ? 32 : height >= 70 ? 28 : 25
+    return VStack(alignment: .leading, spacing: 0) {
+      if overflow {
+        Text("\(pullRequests.count - shown.count) earlier")
+          .font(.system(size: 21, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+          .frame(height: height).padding(.leading, 52)
+      }
+      ForEach(Array(shown.enumerated()), id: \.element.id) { index, pr in
+        HStack(spacing: 22) {
+          ZStack {
+            Rectangle().fill(Palette.merged.opacity(0.35)).frame(width: 3)
+              .padding(.top, index == 0 && !overflow ? height / 2 : 0)
+              .padding(.bottom, index == shown.count - 1 ? height / 2 : 0)
+            Circle().fill(Palette.merged).frame(width: 18, height: 18)
+              .overlay(Circle().stroke(Color(white: 0.04), lineWidth: 4))
+          }
+          .frame(width: 30, height: height)
+          Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
+          Spacer(minLength: 20)
+          Text(verbatim: reference(pr)).font(.system(size: 21, weight: .medium))
+            .foregroundStyle(.white.opacity(0.42)).fixedSize()
+          if let merged = pr.mergedAt {
+            Text(merged, format: .dateTime.month(.abbreviated).day())
+              .font(.system(size: 21, weight: .medium)).foregroundStyle(Palette.merged)
+              .frame(width: 96, alignment: .trailing)
+          }
+        }
+        .frame(height: height)
       }
     }
   }
@@ -146,16 +248,12 @@ struct StackShareCard: View {
   private var footer: some View {
     let added = pullRequests.compactMap(\.additions).reduce(0, +)
     let removed = pullRequests.compactMap(\.deletions).reduce(0, +)
-    let merged = pullRequests.filter { $0.group == .merged }.count
     return HStack(spacing: 26) {
       HStack(spacing: 14) {
         Text("+\(ShareCard.count(added))")
         Text("−\(ShareCard.count(removed))")
       }
       .font(.system(size: 28, weight: .bold)).monospacedDigit()
-      if merged > 0 {
-        Text("\(merged) merged").font(.system(size: 24, weight: .semibold))
-      }
       Spacer()
       Text("GitIsle").font(.system(size: 24, weight: .bold)).opacity(0.85)
     }
