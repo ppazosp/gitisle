@@ -36,10 +36,10 @@ const steps = [
           ships, then shows what's merging, what's failing and what needs you.
         </p>
         <div class="actions" data-intro>
-          <MicroButton variant="copy" command={BREW} />
+          <MicroButton variant="copy" command={BREW} tone="sand" />
           <div class="actions-row">
-            <MicroButton variant="download" href={DMG} />
-            <MicroButton variant="star" href={REPO} />
+            <MicroButton variant="download" href={DMG} tone="sand" />
+            <MicroButton variant="star" href={REPO} tone="sand" />
           </div>
         </div>
       </div>
@@ -282,15 +282,15 @@ const steps = [
   .maker {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
     margin: auto 0 0;
-    padding: 28px var(--pad) max(32px, env(safe-area-inset-bottom));
-    font-size: 20px;
+    padding: 24px var(--pad) max(64px, env(safe-area-inset-bottom));
+    font-size: 16px;
     color: rgba(255, 255, 255, 0.9);
   }
   .maker img {
-    width: 60px;
-    height: 60px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     filter: grayscale(1);
     border: 2px solid rgba(255, 255, 255, 0.5);
@@ -309,9 +309,9 @@ const steps = [
   .maker a {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 14px;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
     color: #fff;
     background: rgba(255, 255, 255, 0.12);
     transition: background-color 0.2s;
@@ -320,8 +320,8 @@ const steps = [
     background: rgba(255, 255, 255, 0.24);
   }
   .maker :global(svg) {
-    width: 20px;
-    height: 20px;
+    width: 17px;
+    height: 17px;
   }
 
   /* Narrow windows: the demo on top, the words under it, and the page scrolls. */
