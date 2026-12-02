@@ -423,11 +423,27 @@ final class IslandStore {
   /// to make one card of several, with this one picked.
   func startSharing(_ pr: PullRequest, several: Bool) {
     repositoryPickerOpen = false
-    withAnimation(Motion.snappy) {
-      sharing = ShareSession(anchor: pr, several: several)
+    // The page opens once what it first shows is ready: the card's pictures and page, or the
+    // picker's list when the app already has it. Opening first and filling in after made it
+    // flash and jump.
+    Task {
+      var session = ShareSession(anchor: pr, several: several)
+      async let repo = shareImage(pr.ownerAvatar)
+      async let author = shareImage(pr.authorAvatar)
+      if several {
+        session.candidates = knownShareCandidates(for: session)
+      } else if pullRequestDetails[pr.id] == nil {
+        let details = isDemo ? demoDetails(pr.id) : try? await githubService.details(of: pr)
+        if let details {
+          pullRequestDetails[pr.id] = details
+        } else {
+          session.error = "Couldn't read the pull request."
+        }
+      }
+      (session.repoImage, session.authorImage) = await (repo, author)
+      withAnimation(Motion.snappy) { sharing = session }
+      if several, session.candidates == nil { await loadShareCandidates() }
     }
-    Task { await loadShareImages(for: pr) }
-    if several { Task { await loadShareCandidates() } } else { Task { await loadShareDetails() } }
   }
 
   /// Back one step: from the card to the picker, or out of sharing.
@@ -450,56 +466,70 @@ final class IslandStore {
   /// The paths merged PRs changed, by ID, read for share cards.
   @ObservationIgnored private var mergedFiles: [String: [String]] = [:]
 
-  /// The author's PRs merged into the repository in the session's window. They come from what
-  /// the app already has when that reaches back far enough, then from earlier reads, and only
-  /// then from GitHub.
+  /// The author's PRs merged into the repository in the session's window: what
+  /// `knownShareCandidates` has, or else read from GitHub.
   func loadShareCandidates() async {
     guard let session = sharing else { return }
+    if let known = knownShareCandidates(for: session) {
+      withAnimation(Motion.snappy) { sharing?.candidates = known }
+      return
+    }
     let anchor = session.anchor
     let days = session.days
-    let since = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+    sharing?.candidates = nil
+    sharing?.error = nil
+    do {
+      let since = Self.shareSince(days: days)
+      let author = anchor.author ?? github?.login ?? ""
+      let read = try await githubService.mergedPullRequests(
+        in: anchor.repository, author: author, since: since)
+      mergedReads["\(anchor.repository)|\(author)"] = (since, Date(), read)
+      guard sharing?.anchor.id == anchor.id, sharing?.days == days,
+        let session = sharing, let known = knownShareCandidates(for: session)
+      else { return }
+      withAnimation(Motion.snappy) { sharing?.candidates = known }
+    } catch {
+      guard sharing?.anchor.id == anchor.id else { return }
+      sharing?.error = error.localizedDescription
+    }
+  }
+
+  private static func shareSince(days: Int) -> Date {
+    Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+  }
+
+  /// The author's PRs merged into the repository in the session's window, from what the app
+  /// already has when that reaches back far enough, or from a recent read; nil when only
+  /// GitHub knows. The PR sharing started from is always on it.
+  private func knownShareCandidates(for session: ShareSession) -> [PullRequest]? {
+    let anchor = session.anchor
+    let since = Self.shareSince(days: session.days)
     let repository = anchor.repository
     let author = anchor.author ?? github?.login ?? ""
-    let key = "\(repository)|\(author)"
     func merged(_ pulls: [PullRequest]) -> [PullRequest] {
       pulls.filter {
         $0.repository == repository && $0.author == author
           && ($0.mergedAt.map { $0 >= since } ?? false)
       }
     }
-    var pulls: [PullRequest]?
+    var pulls: [PullRequest]
     if isDemo {
       let demo = demoMergedPullRequests(in: repository, since: since)
       mergedFiles.merge(demo.files) { _, new in new }
       pulls = demo.pullRequests
-    } else if let read = mergedReads[key], read.since <= since,
+    } else if let read = mergedReads["\(repository)|\(author)"], read.since <= since,
       read.readAt > Date().addingTimeInterval(-600)
     {
       pulls = merged(read.pulls)
     } else if let github, github.login == author, coversMerges(since: since, in: github) {
       pulls = merged(github.pullRequests)
+    } else {
+      return nil
     }
-    if pulls == nil {
-      sharing?.candidates = nil
-      sharing?.error = nil
-      do {
-        let read = try await githubService.mergedPullRequests(
-          in: repository, author: author, since: since)
-        mergedReads[key] = (since, Date(), read)
-        pulls = read
-      } catch {
-        guard sharing?.anchor.id == anchor.id else { return }
-        sharing?.error = error.localizedDescription
-        return
-      }
-    }
-    guard sharing?.anchor.id == anchor.id, sharing?.days == days, var pulls else { return }
-    // The PR sharing started from stays on the list, even when it merged before the window.
     if anchor.mergedAt != nil, !pulls.contains(where: { $0.id == anchor.id }) {
       pulls.append(anchor)
     }
-    pulls.sort { ($0.mergedAt ?? $0.updatedAt) > ($1.mergedAt ?? $1.updatedAt) }
-    withAnimation(Motion.snappy) { sharing?.candidates = pulls }
+    return pulls.sorted { ($0.mergedAt ?? $0.updatedAt) > ($1.mergedAt ?? $1.updatedAt) }
   }
 
   /// Whether the merged PRs the app has loaded include every one merged since a day: the
@@ -535,26 +565,16 @@ final class IslandStore {
     }
   }
 
-  /// The single PR's page, for its card's line counts and author.
-  private func loadShareDetails() async {
-    guard let pr = sharing?.anchor else { return }
-    var details = pullRequestDetails[pr.id]
-    if details == nil {
-      details = isDemo ? demoDetails(pr.id) : try? await githubService.details(of: pr)
-      if let details { pullRequestDetails[pr.id] = details }
-    }
-    guard sharing?.anchor.id == pr.id else { return }
-    if details == nil { sharing?.error = "Couldn't read the pull request." }
-  }
+  /// Pictures share cards draw, by address, so a second card doesn't wait for them.
+  @ObservationIgnored private var shareImages: [URL: NSImage] = [:]
 
-  /// The pictures a card draws, read before it renders since a renderer can't wait for them.
-  private func loadShareImages(for pr: PullRequest) async {
-    async let repo = Self.image(pr.ownerAvatar)
-    async let author = Self.image(pr.authorAvatar)
-    let (repoImage, authorImage) = await (repo, author)
-    guard sharing?.anchor.id == pr.id else { return }
-    sharing?.repoImage = repoImage
-    sharing?.authorImage = authorImage
+  /// A picture a card draws, read before it renders since a renderer can't wait for it.
+  private func shareImage(_ url: URL?) async -> NSImage? {
+    guard let url else { return nil }
+    if let image = shareImages[url] { return image }
+    let image = await Self.image(url)
+    shareImages[url] = image
+    return image
   }
 
   /// The card the share page shows, as a view: the PR's own, or the picked PRs' together.

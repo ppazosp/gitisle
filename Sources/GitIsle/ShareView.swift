@@ -195,7 +195,9 @@ private struct SharePicker: View {
           Text(error).font(.system(size: 12.5)).foregroundStyle(Palette.attention)
             .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 90)
         } else {
-          ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 90)
+          // About as tall as the list will be, so it doesn't jump when the list arrives.
+          ProgressView().controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: min(listLimit, 300))
         }
       }
       HStack(spacing: 8) {
@@ -295,7 +297,8 @@ private struct ShareCardPage: View {
       // island can't fit it.
       Color.clear
         .aspectRatio(IslandCard.size.width / IslandCard.size.height, contentMode: .fit)
-        .frame(maxWidth: .infinity, maxHeight: previewLimit)
+        // Narrower when the island can't fit its height, so the whole card always shows.
+        .frame(maxWidth: previewLimit * IslandCard.size.width / IslandCard.size.height)
         .overlay {
           GeometryReader { proxy in
             let scale = proxy.size.width / IslandCard.size.width

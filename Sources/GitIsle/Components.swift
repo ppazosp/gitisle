@@ -620,14 +620,18 @@ struct HintLayer: View {
 /// active window, which the island never is.
 struct IslandButtonStyle: ButtonStyle {
   let prominent: Bool
+  /// A colour for the button's text and a faint fill of it, as the island's tinted chips have.
+  var tint: Color?
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.system(size: 12, weight: .semibold))
-      .foregroundStyle(prominent ? .black : .white.opacity(0.85))
+      .foregroundStyle(tint ?? (prominent ? .black : .white.opacity(0.85)))
       .padding(.horizontal, 14).padding(.vertical, 6)
-      .background(Capsule().fill(prominent ? .white : .white.opacity(0.1)))
+      .background(
+        Capsule().fill(tint?.opacity(0.18) ?? (prominent ? .white : .white.opacity(0.1)))
+      )
       .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
       .contentShape(Capsule())
   }
