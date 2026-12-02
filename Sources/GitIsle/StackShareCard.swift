@@ -153,43 +153,42 @@ struct StackShareCard: View {
     }
   }
 
-  /// Two columns of one-line PRs, the merged mark, the title and its number, so ten fit;
-  /// past ten, the last cell says how many more. The lines changed are summed on the sea.
+  /// The PRs as a grid of numbers: the merged mark, "#425" and its lines, no titles, so up to
+  /// fifteen fit; past that, the last cell says how many more. The card's own title says what
+  /// they add up to.
   private var grid: some View {
-    let limit = 10
+    let limit = 15
     let overflow = pullRequests.count > limit
     let shown = Array(pullRequests.prefix(overflow ? limit - 1 : limit))
     let cells = shown.count + (overflow ? 1 : 0)
-    // Up to five fill one column with larger rows; more split into two.
-    let columns = cells <= 5 ? 1 : 2
+    let columns = cells <= 4 ? 2 : 3
     let rowsPerColumn = max(1, Int((Double(cells) / Double(columns)).rounded(.up)))
-    let height = min(columns == 1 ? 96 : 84, Self.listHeight / CGFloat(rowsPerColumn))
-    let titleSize: CGFloat = columns == 1 ? (height >= 90 ? 34 : 30) : 24
+    let height = min(100, Self.listHeight / CGFloat(rowsPerColumn))
+    // Larger when there are few, so a short list still fills the notch.
+    let scale: CGFloat = height >= 90 ? 1.3 : height >= 70 ? 1.12 : 1
     return LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: 40), count: columns),
+      columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: columns),
       alignment: .leading, spacing: 0
     ) {
       ForEach(shown, id: \.id) { pr in
-        HStack(spacing: 14) {
-          GlyphView(glyph: .merge, size: columns == 1 ? 26 : 22).foregroundStyle(Palette.merged)
-          Text(pr.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(1)
-          Spacer(minLength: 8)
-          Text(verbatim: "#\(pr.number)").font(
-            .system(size: columns == 1 ? 24 : 19, weight: .medium)
-          )
-          .foregroundStyle(.white.opacity(0.4)).fixedSize()
-          lines(pr, size: columns == 1 ? 23 : 18)
+        HStack(spacing: 12 * scale) {
+          GlyphView(glyph: .merge, size: 22 * scale).foregroundStyle(Palette.merged)
+          Text(verbatim: "#\(pr.number)").font(.system(size: 26 * scale, weight: .semibold))
+            .monospacedDigit().fixedSize()
+          Spacer(minLength: 6)
+          lines(pr, size: 21 * scale)
         }
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-        .overlay(alignment: .bottom) {
-          Rectangle().fill(.white.opacity(0.07)).frame(height: 1)
-        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: height - 12, alignment: .leading)
+        .background(
+          RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.05))
+        )
+        .frame(height: height)
       }
       if overflow {
-        Text("and \(pullRequests.count - shown.count) more")
-          .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-          .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-          .padding(.leading, 36)
+        Text("+\(pullRequests.count - shown.count) more")
+          .font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+          .frame(maxWidth: .infinity, minHeight: height, alignment: .center)
       }
     }
   }
