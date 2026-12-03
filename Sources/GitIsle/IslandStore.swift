@@ -508,20 +508,13 @@ final class IslandStore {
     return quickActionState(of: pr)
   }
 
-  /// A merge asked for away from the PR's page: it can't be undone, so the page opens with its
-  /// state menu open, where the merge takes a press and hold.
-  func confirmMerge(_ pr: PullRequest) {
-    dropdown = nil
-    pendingDropdown = PRStateMenu.dropdownID(pr)
-    withAnimation(Motion.snappy) { openDetails(pr) }
-  }
-
   /// What a drop on a board column did, so the card lands there or goes back.
   enum MoveOutcome { case moved, stays }
 
   /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
   /// With what GitHub allows already read, the PR moves at once; otherwise it's read first,
-  /// while the card waits where it was dropped.
+  /// while the card waits where it was dropped. A merge waits for GitHub: the card goes back
+  /// to its place, spinning, and moves once GitHub has merged it.
   func move(_ pr: PullRequest, to group: PRGroup) async -> MoveOutcome {
     guard pr.state == "OPEN", pr.boardGroup != group else { return .stays }
     if changing.contains(pr.id) {
@@ -534,10 +527,6 @@ final class IslandStore {
     }
     guard let action = PRAction.move(to: group, state: state) else {
       flash(Self.cantMove(pr, to: group, state: state))
-      return .stays
-    }
-    if action == .merge {
-      confirmMerge(pr)
       return .stays
     }
     perform(action, on: pr, fromPage: false)

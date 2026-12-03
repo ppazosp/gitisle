@@ -61,9 +61,9 @@ you were looking at. GitIsle shows only what GitHub lets you do on that PR.
 
 You can make the same changes without opening the PR. In the list, click an
 open PR's state icon, or right-click it. On the board, drag a card to another
-column. A merge still needs a press and hold, so a right-click or a drop on
-**Merged** opens the PR's page with its menu ready. Only a PR's page lets an
-admin merge past the merge queue.
+column. A drop on **Merging** adds the PR to the merge queue, or merges it where
+the branch has no queue. Only a PR's page lets an admin merge past the merge
+queue, with a press and hold.
 
 <p align="center">
   <img src="docs/images/board.png" width="720" alt="The board layout with draft, open, merging, and merged columns">

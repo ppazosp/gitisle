@@ -206,10 +206,11 @@ struct PRStateMenu: View {
 
   static func dropdownID(_ pr: PullRequest) -> String { "pr-state-\(pr.id)" }
 
-  /// The menu's rows: each change in the colour and icon of the state it leads to. A merge acts
-  /// only once held down.
+  /// The menu's rows: each change in the colour and icon of the state it leads to. On the PR's
+  /// page, where an admin can merge past the merge queue, a merge acts only once held down.
   static func sections(
-    _ actions: [PRAction], state: PRActionState, perform: @escaping (PRAction) -> Void
+    _ actions: [PRAction], state: PRActionState, hold: Bool = true,
+    perform: @escaping (PRAction) -> Void
   ) -> [Dropdown.Section] {
     [
       Dropdown.Section(
@@ -218,8 +219,8 @@ struct PRStateMenu: View {
           Dropdown.Item(
             id: action.rawValue, title: action.label(state: state),
             glyph: leadsTo(action).glyph, tint: leadsTo(action).color,
-            detail: action.needsConfirmation ? "Hold" : nil,
-            holdToConfirm: action.needsConfirmation
+            detail: hold && action.needsConfirmation ? "Hold" : nil,
+            holdToConfirm: hold && action.needsConfirmation
           ) {
             perform(action)
           }
