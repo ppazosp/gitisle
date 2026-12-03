@@ -586,10 +586,7 @@ extension GitHubService {
         rateLimit { limit remaining resetAt }
         node(id: $id) { ... on PullRequest {
           id author { login avatarUrl(size: 64) } baseRefName headRefName createdAt
-          state isDraft headRefOid mergeStateStatus isMergeQueueEnabled
-          viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
-          autoMergeRequest { enabledAt } mergeQueueEntry { id } stack { id }
-          repository { viewerPermission viewerDefaultMergeMethod }
+          \(Self.actionStateFields)
           additions deletions changedFiles
           files(first: 100) { nodes { path additions deletions changeType } }
           reviewRequests(first: 10) { nodes { requestedReviewer {
@@ -678,7 +675,6 @@ extension GitHubService {
       previews: commit.flatMap(previews) ?? [], actionState: actionState(node), fetchedAt: now)
   }
 
-  /// What the page needs to offer its actions; nil when GitHub left the fields out.
   /// The conversation's comments and each reviewer's latest note or verdict, merged by time.
   /// A review that only commented, with nothing to say, adds nothing.
   static func comments(conversation: [[String: Any]], reviews: [[String: Any]])
@@ -742,6 +738,36 @@ extension GitHubService {
     )
   }
 
+  /// What `actionState` reads from a PR.
+  static let actionStateFields = """
+    state isDraft headRefOid mergeStateStatus isMergeQueueEnabled
+    viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
+    autoMergeRequest { enabledAt } mergeQueueEntry { id } stack { id }
+    repository { viewerPermission viewerDefaultMergeMethod }
+    """
+
+  /// What you can do to each PR, without reading their pages: a point per hundred PRs. PRs
+  /// GitHub no longer finds are left out.
+  public func actionStates(of ids: [String]) async throws -> [String: PRActionState] {
+    var states: [String: PRActionState] = [:]
+    for start in stride(from: 0, to: ids.count, by: 100) {
+      let batch = Array(ids[start..<min(start + 100, ids.count)])
+      let response = try await request(
+        query: """
+          query($ids: [ID!]!) {
+            rateLimit { limit remaining resetAt }
+            nodes(ids: $ids) { ... on PullRequest { id \(Self.actionStateFields) } }
+          }
+          """, variables: ["ids": batch], allowMissingNodes: true)
+      let nodes = (response["data"] as? [String: Any])?["nodes"] as? [Any] ?? []
+      for case let node as [String: Any] in nodes {
+        if let id = node["id"] as? String, let state = Self.actionState(node) { states[id] = state }
+      }
+    }
+    return states
+  }
+
+  /// What the page needs to offer its actions; nil when GitHub left the fields out.
   static func actionState(_ node: [String: Any]) -> PRActionState? {
     guard let state = node["state"] as? String, let draft = node["isDraft"] as? Bool,
       let head = node["headRefOid"] as? String

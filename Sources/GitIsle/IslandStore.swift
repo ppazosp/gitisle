@@ -113,7 +113,8 @@ final class IslandStore {
   var dropdown: Dropdown? {
     didSet { if dropdown != nil { closeChecksPreview() } }
   }
-  /// Example data only: a dropdown to open once its control is laid out, for captures.
+  /// A dropdown to open once its control is laid out: a merge asked for away from the PR's
+  /// page, or, with example data, a capture.
   @ObservationIgnored var pendingDropdown: String?
   /// Example data only: a tour opens the live bar's checks preview for this
   /// `ChecksPreview.key`, and shows the inbox's ✕ as "Clear all".
@@ -343,9 +344,12 @@ final class IslandStore {
 
   /// Changes a PR's state on GitHub: ready for review, draft, auto-merge, the merge queue, or a
   /// merge. Merging can't be undone, so its menu row only acts once held down (see `PickerRow`).
-  func perform(_ action: PRAction, on pr: PullRequest) {
-    guard let state = pullRequestDetails[pr.id]?.actionState, performingAction == nil,
-      PRAction.available(state).contains(action)
+  /// Away from the PR's page (`fromPage` false), it goes by the list's read of the PR and never
+  /// merges past a merge queue.
+  func perform(_ action: PRAction, on pr: PullRequest, fromPage: Bool = true) {
+    let state = fromPage ? pullRequestDetails[pr.id]?.actionState : quickActionState(of: pr)
+    guard let state, performingAction == nil,
+      (fromPage ? PRAction.available(state) : PRAction.quick(state)).contains(action)
     else { return }
     guard !isDemo else { return flash(action.done) }
     performingAction = pr.id
@@ -353,19 +357,28 @@ final class IslandStore {
       guard let self else { return }
       do {
         try await githubService.perform(action, on: pr, state: state)
-        // Read the page again before the spinner stops, so the badge turns to its new colour
-        // the moment it does, not a poll later.
-        var fresh = try? await githubService.details(of: pr)
-        // GitHub's background merge takes a moment: keep the spinner and ask again, briefly,
-        // until GitHub shows the change, so the PR never looks unchanged after it.
+        // Read the PR again before the spinner stops, so it turns to its new state the moment
+        // it does, not a poll later. GitHub's background merge takes a moment: keep the spinner
+        // and ask again, briefly, until GitHub shows the change, so the PR never looks
+        // unchanged after it. Away from the page, only what the menus need is read.
+        var details: PullRequestDetails?
+        var fresh: PRActionState?
         var tries = 0
-        while fresh?.actionState == state, tries < 4 {
-          do { try await Task.sleep(for: .seconds(2)) } catch { break }
-          fresh = (try? await githubService.details(of: pr)) ?? fresh
+        repeat {
+          if tries > 0 {
+            do { try await Task.sleep(for: .seconds(2)) } catch { break }
+          }
+          if fromPage {
+            details = (try? await githubService.details(of: pr)) ?? details
+            fresh = details?.actionState
+          } else {
+            fresh = (try? await githubService.actionStates(of: [pr.id]))?[pr.id] ?? fresh
+          }
           tries += 1
-        }
+        } while fresh == state && tries < 5
         withAnimation(Motion.snappy) {
-          if let fresh { pullRequestDetails[pr.id] = fresh }
+          if let details { pullRequestDetails[pr.id] = details }
+          if let fresh { quickActionStates[pr.id] = .init(state: fresh, readAt: Date()) }
           performingAction = nil
         }
         flash(action.done)
@@ -378,6 +391,116 @@ final class IslandStore {
       // The list too, so the PR moves to its new column without waiting for a poll.
       await refreshGitHub()
     }
+  }
+
+  /// What you can do to each open PR, read for all of them in one query, so the list's menus
+  /// and the board have it before they're used.
+  private(set) var quickActionStates: [String: QuickActionState] = [:]
+  @ObservationIgnored private var quickActionStatesReadAt: Date?
+  @ObservationIgnored private var quickActionStatesTask: Task<Void, Never>?
+
+  struct QuickActionState: Equatable {
+    var state: PRActionState
+    var readAt: Date
+  }
+
+  /// A PR's state for its menus away from its page: the newer of its page's read and the
+  /// list's, and only while it agrees with the list, so a menu never offers a change GitHub
+  /// has moved past.
+  func quickActionState(of pr: PullRequest) -> PRActionState? {
+    let page = pullRequestDetails[pr.id].flatMap { details in
+      details.actionState.map { QuickActionState(state: $0, readAt: details.fetchedAt) }
+    }
+    let read = [page, quickActionStates[pr.id]].compactMap(\.self).max { $0.readAt < $1.readAt }
+    guard let state = read?.state, state.isOpen == (pr.state == "OPEN"),
+      state.isDraft == pr.isDraft, state.headOID == pr.headOID,
+      state.inQueue == (pr.queuePosition != nil), state.autoMergeOn == pr.autoMerge
+    else { return nil }
+    return state
+  }
+
+  /// Reads what you can do to the open PRs, at most every 15 seconds, when one has nothing
+  /// read or what was read is over two minutes old.
+  func refreshQuickActionStates() {
+    let open = (github?.pullRequests ?? []).filter { $0.state == "OPEN" }
+    guard !open.isEmpty, quickActionStatesTask == nil else { return }
+    let age = quickActionStatesReadAt.map { Date().timeIntervalSince($0) } ?? .infinity
+    guard age > 15, age > 120 || open.contains(where: { quickActionState(of: $0) == nil })
+    else { return }
+    quickActionStatesTask = Task { [weak self] in
+      await self?.readQuickActionStates(open)
+      self?.quickActionStatesTask = nil
+    }
+  }
+
+  private func readQuickActionStates(_ open: [PullRequest]) async {
+    let now = Date()
+    if isDemo {
+      for pr in open {
+        if let state = demoDetails(pr.id)?.actionState {
+          quickActionStates[pr.id] = .init(state: state, readAt: now)
+        }
+      }
+      quickActionStatesReadAt = now
+      return
+    }
+    guard canRefreshGitHub else { return }
+    do {
+      let states = try await githubService.actionStates(of: open.map(\.id))
+      quickActionStates = states.mapValues { .init(state: $0, readAt: now) }
+      quickActionStatesReadAt = now
+      await pace()
+    } catch {
+      // Tried now: the next try waits its turn rather than following every hover.
+      quickActionStatesReadAt = now
+      await pace(after: error)
+    }
+  }
+
+  /// A PR's state for a change asked for away from its page, read now if the list's read
+  /// doesn't have it.
+  private func readQuickActionState(of pr: PullRequest) async -> PRActionState? {
+    if let state = quickActionState(of: pr) { return state }
+    if isDemo { return demoDetails(pr.id)?.actionState }
+    guard canRefreshGitHub,
+      let state = try? await githubService.actionStates(of: [pr.id])[pr.id]
+    else { return nil }
+    quickActionStates[pr.id] = .init(state: state, readAt: Date())
+    return quickActionState(of: pr)
+  }
+
+  /// A merge asked for away from the PR's page: it can't be undone, so the page opens with its
+  /// state menu open, where the merge takes a press and hold.
+  func confirmMerge(_ pr: PullRequest) {
+    dropdown = nil
+    pendingDropdown = PRStateMenu.dropdownID(pr)
+    withAnimation(Motion.snappy) { openDetails(pr) }
+  }
+
+  /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
+  func move(_ pr: PullRequest, to group: PRGroup) {
+    guard pr.state == "OPEN", pr.group != group, performingAction == nil else { return }
+    Task { [weak self] in
+      guard let self else { return }
+      guard let state = await readQuickActionState(of: pr) else {
+        return flash("Couldn't read #\(pr.number) from GitHub")
+      }
+      guard let action = PRAction.move(to: group, state: state) else {
+        return flash(Self.cantMove(pr, to: group, state: state))
+      }
+      if action == .merge { return confirmMerge(pr) }
+      perform(action, on: pr, fromPage: false)
+    }
+  }
+
+  /// Why a PR can't go to a column now, with the step that would let it.
+  static func cantMove(_ pr: PullRequest, to group: PRGroup, state: PRActionState) -> String {
+    if state.isDraft, group != .open { return "Mark #\(pr.number) ready for review first" }
+    if state.inQueue, group == .draft { return "Remove #\(pr.number) from the queue first" }
+    if group == .merging, state.autoMergeOn {
+      return "#\(pr.number) merges once its checks and reviews pass"
+    }
+    return "GitHub doesn't let you move #\(pr.number) to \(group.label) now"
   }
 
   /// The PR a comment is being sent to now, so its box waits.
@@ -696,7 +819,10 @@ final class IslandStore {
     detailsID = pr.id
   }
 
-  func closeDetails() { detailsID = nil }
+  func closeDetails() {
+    detailsID = nil
+    pendingDropdown = nil
+  }
 
   /// Where a PR's diffs are kept: a new commit changes them.
   static func patchKey(_ pr: PullRequest) -> String { "\(pr.id)@\(pr.headOID)" }

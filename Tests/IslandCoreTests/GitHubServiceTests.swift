@@ -348,4 +348,25 @@ struct GitHubServiceTests {
       try await service.fetch(selection: RepositorySelection(text: ""), previous: nil)
     }
   }
+
+  @Test func actionStatesReadManyPRsInOneQueryAndSkipMissingOnes() async throws {
+    let node: [String: Any] = [
+      "id": "PR_1", "state": "OPEN", "isDraft": true, "headRefOid": "abc123",
+      "mergeStateStatus": "CLEAN", "isMergeQueueEnabled": false, "viewerCanUpdate": true,
+      "viewerCanEnableAutoMerge": false, "viewerCanDisableAutoMerge": false,
+      "repository": ["viewerPermission": "WRITE", "viewerDefaultMergeMethod": "SQUASH"],
+    ]
+    let response: [String: Any] = [
+      "data": ["nodes": [node, NSNull()]],
+      "errors": [["type": "NOT_FOUND", "message": "Could not resolve to a node"]],
+    ]
+    let fixture = try FixtureTransport([JSONSerialization.data(withJSONObject: response)])
+    let service = GitHubService(transport: { try await fixture.send($0) })
+    let states = try await service.actionStates(of: ["PR_1", "PR_gone"])
+    #expect(states.keys.sorted() == ["PR_1"])
+    #expect(states["PR_1"].map(PRAction.available) == [.readyForReview])
+    let sent = await fixture.sent
+    #expect(sent.count == 1)
+    #expect(sent[0].contains("viewerCanUpdate"))
+  }
 }

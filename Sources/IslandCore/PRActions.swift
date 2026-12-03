@@ -129,6 +129,27 @@ public enum PRAction: String, CaseIterable, Sendable {
     return actions
   }
 
+  /// The changes offered away from the PR's page: on a list row's state menu, its right-click
+  /// menu and the board. All of `available` but an admin's merge past the merge queue, which
+  /// stays on the page.
+  public static func quick(_ state: PRActionState) -> [PRAction] {
+    available(state).filter { !($0 == .merge && state.queueEnabled) }
+  }
+
+  /// The change that takes a PR to a board column, if GitHub allows it now. A merge can't be
+  /// undone, so the caller asks for it to be confirmed rather than making it on a drop.
+  public static func move(to group: PRGroup, state: PRActionState) -> PRAction? {
+    let wanted: [PRAction] =
+      switch group {
+      case .draft: [.convertToDraft]
+      case .open: [.readyForReview, .dequeue, .disableAutoMerge]
+      case .merging: [.enqueue, .enableAutoMerge, .merge]
+      case .merged: [.merge]
+      }
+    let offered = quick(state)
+    return wanted.first(where: offered.contains)
+  }
+
   /// The GraphQL mutation that makes the change, and its variables.
   public func mutation(pullRequestID id: String, state: PRActionState) -> (String, [String: Any]) {
     switch self {

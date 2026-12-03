@@ -127,4 +127,32 @@ struct PRActionsTests {
     #expect(
       GitHubService.restMerge(.merge, repository: "o/../x", number: 7, state: stacked) == nil)
   }
+
+  @Test func awayFromThePageAnAdminCantMergePastTheQueue() {
+    // The page offers an admin's merge past the queue; the list, its menus and the board don't.
+    let admin = state(queue: true, admin: true)
+    #expect(PRAction.quick(admin) == [.enqueue, .convertToDraft])
+    // Without a queue, a merge is an ordinary merge and is offered everywhere.
+    #expect(PRAction.quick(state()) == [.merge, .convertToDraft])
+    #expect(PRAction.quick(state(draft: true)) == [.readyForReview])
+  }
+
+  @Test func aDropOnAColumnMakesTheChangeThatLeadsThere() {
+    #expect(PRAction.move(to: .open, state: state(draft: true)) == .readyForReview)
+    #expect(PRAction.move(to: .draft, state: state()) == .convertToDraft)
+    #expect(PRAction.move(to: .merging, state: state(queue: true)) == .enqueue)
+    #expect(
+      PRAction.move(to: .merging, state: state(queue: true, merge: "BLOCKED")) == .enableAutoMerge)
+    #expect(PRAction.move(to: .open, state: state(inQueue: true, queue: true)) == .dequeue)
+    #expect(
+      PRAction.move(to: .open, state: state(canDisable: true, auto: true)) == .disableAutoMerge)
+    // A merge comes back for the caller to confirm; never an admin's merge past the queue.
+    #expect(PRAction.move(to: .merged, state: state()) == .merge)
+    #expect(PRAction.move(to: .merging, state: state()) == .merge)
+    #expect(PRAction.move(to: .merged, state: state(queue: true, admin: true)) == nil)
+    // Nothing GitHub allows: a draft can't go straight to merging, nor a queued PR to draft.
+    #expect(PRAction.move(to: .merging, state: state(draft: true)) == nil)
+    #expect(PRAction.move(to: .draft, state: state(inQueue: true, queue: true)) == nil)
+    #expect(PRAction.move(to: .open, state: state(draft: true, canUpdate: false)) == nil)
+  }
 }
