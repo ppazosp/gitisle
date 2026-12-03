@@ -119,7 +119,7 @@ private struct GraphLines: View {
             control2: CGPoint(x: x, y: bottom))
         }
         context.stroke(
-          line, with: .color(TreeMetrics.laneColor(row.lane)),
+          line, with: .color(TreeMetrics.color(row.pr)),
           style: StrokeStyle(
             lineWidth: 2, lineCap: .round, dash: row.pr.group == .draft ? [4, 3] : []))
       }
@@ -134,7 +134,7 @@ private struct GraphLines: View {
           let ring = Path(
             ellipseIn: CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10))
           context.fill(ring, with: .color(.black))
-          context.stroke(ring, with: .color(TreeMetrics.laneColor(row.lane)), lineWidth: 2.2)
+          context.stroke(ring, with: .color(TreeMetrics.color(row.pr)), lineWidth: 2.2)
         }
       }
     }
@@ -174,7 +174,7 @@ private struct GraphRow: View {
               Text(pr.stateLabel.text).foregroundStyle(pr.stateLabel.color)
             }
           }
-          .font(.system(size: 11.5, weight: .medium)).lineLimit(1).fixedSize()
+          .font(.system(size: 11)).lineLimit(1).fixedSize()
         }
         Text(Format.age(PRTree.time(pr))).font(.system(size: 11.5)).monospacedDigit()
           .foregroundStyle(.white.opacity(0.4)).frame(width: 30, alignment: .trailing)
@@ -219,8 +219,7 @@ private struct MoreMergedRow: View {
   }
 }
 
-/// The graph's sizes and colours: a column per line, main first, and each branch line in a
-/// colour of its own, as GitLens gives them.
+/// The graph's sizes and colours: a column per line, main first.
 private enum TreeMetrics {
   static let rowHeight: CGFloat = 28
   static let laneSpacing: CGFloat = 14
@@ -228,9 +227,7 @@ private enum TreeMetrics {
   static func laneX(_ lane: Int) -> CGFloat { 10 + CGFloat(lane) * laneSpacing }
   static func graphWidth(lanes: Int) -> CGFloat { laneX(max(lanes, 1) - 1) + 12 }
 
-  private static let colors: [Color] = [
-    Color(red: 0.35, green: 0.65, blue: 1.0), Palette.open, Palette.attention,
-    Color(red: 0.86, green: 0.38, blue: 0.64), Color(red: 0.22, green: 0.77, blue: 0.81),
-  ]
-  static func laneColor(_ lane: Int) -> Color { colors[(max(lane, 1) - 1) % colors.count] }
+  /// A branch line in its PR's state colour, as everywhere in the app: green when open,
+  /// orange while it merges, and grey, dashed, for a draft.
+  static func color(_ pr: PullRequest) -> Color { pr.group?.color ?? Palette.draft }
 }
