@@ -152,7 +152,7 @@ struct IslandView: View {
         width: width + 2 * metrics.ear,
         height: min(
           // Settings and a PR's page grow with the screen, so more of them shows at once.
-          store.showingSettings || details ? metrics.maxTallHeight : metrics.maxExpandedHeight,
+          details ? metrics.maxTallHeight : ExpandedIsland.maxHeight(metrics, store: store),
           chrome + max(contentHeight, ExpandedIsland.repositoryPickerHeight(store))))
     }
   }
@@ -694,6 +694,15 @@ private struct ExpandedIsland: View {
 
   static let activityHeight: CGFloat = 50
 
+  /// How tall the island may grow: settings and the tree grow with the screen, so more of them
+  /// shows at once; the rest stop at the usual height and scroll.
+  static func maxHeight(_ metrics: IslandMetrics, store: IslandStore) -> CGFloat {
+    let tall =
+      store.showingSettings
+      || (store.activityLayout == .tree && !store.showingTour && store.detailsPullRequest == nil)
+    return tall ? metrics.maxTallHeight : metrics.maxExpandedHeight
+  }
+
   static func chromeHeight(_ metrics: IslandMetrics, store: IslandStore) -> CGFloat {
     topInset(metrics, store: store) + headerHeight + (showsActivity(store) ? activityHeight : 0)
       + (showsFilterBar(store) ? filterBarHeight : 0)
@@ -789,7 +798,8 @@ private struct ExpandedIsland: View {
       .frame(height: Self.footerHeight(store))
     }
     .environment(
-      \.activityHeightLimit, metrics.maxExpandedHeight - Self.chromeHeight(metrics, store: store)
+      \.activityHeightLimit,
+      Self.maxHeight(metrics, store: store) - Self.chromeHeight(metrics, store: store)
     )
     .overlayPreferenceValue(RepositoryButtonBounds.self) { anchor in
       GeometryReader { proxy in
