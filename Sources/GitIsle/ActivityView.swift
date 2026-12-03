@@ -606,9 +606,10 @@ private struct StateChipSecondaryClick: NSViewRepresentable {
   }
 }
 
-/// A PR's right-click menu: open or copy it, its share card, and below those, the changes
-/// GitHub lets you make to it, as its state menu offers them. A merge can't be undone, so it
-/// opens the PR's page, where it takes a press and hold.
+/// A PR's right-click menu: open or copy it, then the changes GitHub lets you make to it, as
+/// its state menu offers them, and its share card last. A merge can't be undone, so it opens
+/// the PR's page, where it takes a press and hold; an admin's merge past the merge queue stays
+/// on the page alone.
 private struct PRContextMenu: View {
   let pr: PullRequest
   @Environment(IslandStore.self) private var store: IslandStore?
@@ -620,8 +621,6 @@ private struct PRContextMenu: View {
       NSPasteboard.general.setString(pr.url.absoluteString, forType: .string)
     }
     if let store {
-      Divider()
-      ShareCardActions(store: store, pr: pr)
       if let state = store.quickActionState(of: pr), case let actions = PRAction.quick(state),
         !actions.isEmpty
       {
@@ -638,6 +637,8 @@ private struct PRContextMenu: View {
           .disabled(store.performingAction != nil)
         }
       }
+      Divider()
+      ShareCardActions(store: store, pr: pr)
     }
   }
 }
