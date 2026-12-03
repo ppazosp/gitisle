@@ -2,6 +2,13 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.5.2](https://github.com/ppazosp/gitisle/compare/v0.5.1...v0.5.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* the board and list merge in place; only a merge past the queue needs the PR's page ([#115](https://github.com/ppazosp/gitisle/issues/115)) ([bc566b7](https://github.com/ppazosp/gitisle/commit/bc566b715d9a6b0e0d784468e200bdc29cb01340))
+
 ## [0.5.1](https://github.com/ppazosp/gitisle/compare/v0.5.0...v0.5.1) (2026-12-03)
 
 
