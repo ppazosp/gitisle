@@ -339,33 +339,50 @@ final class IslandStore {
     }
   }
 
-  /// The PR whose state change GitHub is making now, so its buttons wait.
-  private(set) var performingAction: String?
+  /// The PRs whose state GitHub is changing now, so their buttons wait. Each PR waits only for
+  /// its own change, and away from the PR's page only until GitHub has taken it.
+  private(set) var changing: Set<String> = []
+
+  func isChanging(_ id: String) -> Bool { changing.contains(id) }
+
+  /// Each PR's latest change, so only its answer updates what's shown: an earlier change's
+  /// read, coming back later, would show the PR as it was in between.
+  @ObservationIgnored private var latestChange: [String: Int] = [:]
 
   /// Changes a PR's state on GitHub: ready for review, draft, auto-merge, the merge queue, or a
   /// merge. Merging can't be undone, so its menu row only acts once held down (see `PickerRow`).
   /// Away from the PR's page (`fromPage` false), it goes by the list's read of the PR and never
   /// merges past a merge queue.
+  ///
+  /// The change shows at once, in the list and on the board, and what you can do next is
+  /// predicted, so the PR can be changed again straight away; GitHub's read replaces the
+  /// prediction when it comes back, and a refusal undoes both.
   func perform(_ action: PRAction, on pr: PullRequest, fromPage: Bool = true) {
     let state = fromPage ? pullRequestDetails[pr.id]?.actionState : quickActionState(of: pr)
     // Away from the page, what was read may have gone stale since the menu or drop used it.
     if state == nil, !fromPage { return flash("Couldn't read #\(pr.number) from GitHub") }
-    guard let state, performingAction == nil,
+    guard let state, !changing.contains(pr.id),
       (fromPage ? PRAction.available(state) : PRAction.quick(state)).contains(action)
     else { return }
+    let before = (expected: expected[pr.id], read: quickActionStates[pr.id])
+    let change = (latestChange[pr.id] ?? 0) + 1
+    latestChange[pr.id] = change
     // The PR moves at once; a merge, which can't be undone, only once GitHub has made it.
-    if action != .merge { expect(action, on: pr) }
+    if action != .merge {
+      expect(action, on: pr)
+      quickActionStates[pr.id] = .init(state: state.after(action), readAt: Date())
+    }
     guard !isDemo else { return flash(action.done) }
-    performingAction = pr.id
+    changing.insert(pr.id)
     Task { [weak self] in
       guard let self else { return }
       do {
         try await githubService.perform(action, on: pr, state: state)
         if action == .merge { expect(action, on: pr) }
-        // Read the PR again before the spinner stops, so it turns to its new state the moment
-        // it does, not a poll later. GitHub's background merge takes a moment: keep the spinner
-        // and ask again, briefly, until GitHub shows the change, so the PR never looks
-        // unchanged after it. Away from the page, only what the menus need is read.
+        // Away from the page, the PR is free again as soon as GitHub has the change.
+        if !fromPage { changing.remove(pr.id) }
+        // GitHub's background merge takes a moment: ask again, briefly, until it shows the
+        // change. The page keeps its spinner until then, so its badge turns the moment it does.
         var details: PullRequestDetails?
         var fresh: PRActionState?
         var tries = 0
@@ -383,30 +400,32 @@ final class IslandStore {
         } while fresh == state && tries < 5
         withAnimation(Motion.snappy) {
           if let details { pullRequestDetails[pr.id] = details }
-          if let fresh {
+          if let fresh, latestChange[pr.id] == change {
             quickActionStates[pr.id] = .init(state: fresh, readAt: Date())
             // GitHub's own word on the change, which the list's search may not have yet.
             if fresh.isOpen, let shown = expected[pr.id] {
-              expected[pr.id] = .init(
-                pr: shown.pr.with(fresh, queuePosition: nextQueuePosition(in: pr.repository)),
-                since: Date())
+              expected[pr.id]?.pr = shown.pr.with(
+                fresh, queuePosition: nextQueuePosition(in: pr.repository))
               regroup()
             }
           }
-          performingAction = nil
+          changing.remove(pr.id)
         }
         flash(action.done)
       } catch {
         withAnimation(Motion.snappy) {
-          expected[pr.id] = nil
-          regroup()
+          if latestChange[pr.id] == change {
+            expected[pr.id] = before.expected
+            quickActionStates[pr.id] = before.read
+            regroup()
+          }
+          changing.remove(pr.id)
         }
-        performingAction = nil
         flash(
           "Couldn't \(action.label(state: state).lowercased()): \(error.localizedDescription)"
         )
       }
-      // The list too, so the PR moves to its new column without waiting for a poll.
+      // The list too, so it catches up with the change.
       await refreshGitHub()
     }
   }
@@ -501,29 +520,18 @@ final class IslandStore {
   enum MoveOutcome { case moved, stays }
 
   /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
-  /// With what GitHub allows already read, the PR moves at once; otherwise it's read first and
-  /// the card goes back until then.
-  @discardableResult
-  func move(_ pr: PullRequest, to group: PRGroup) -> MoveOutcome {
-    guard pr.state == "OPEN", pr.group != group else { return .stays }
-    if let busy = performingAction {
-      let number = shownPullRequests().first { $0.id == busy }?.number
-      flash(number.map { "Still changing #\($0)" } ?? "Still making the last change")
+  /// With what GitHub allows already read, the PR moves at once; otherwise it's read first,
+  /// while the card waits where it was dropped.
+  func move(_ pr: PullRequest, to group: PRGroup) async -> MoveOutcome {
+    guard pr.state == "OPEN", pr.boardGroup != group else { return .stays }
+    if changing.contains(pr.id) {
+      flash("Still changing #\(pr.number)")
       return .stays
     }
-    if let state = quickActionState(of: pr) { return move(pr, to: group, state: state) }
-    Task { [weak self] in
-      guard let self else { return }
-      guard let state = await readQuickActionState(of: pr) else {
-        return flash("Couldn't read #\(pr.number) from GitHub")
-      }
-      move(pr, to: group, state: state)
+    guard let state = await readQuickActionState(of: pr) else {
+      flash("Couldn't read #\(pr.number) from GitHub")
+      return .stays
     }
-    return .stays
-  }
-
-  @discardableResult
-  private func move(_ pr: PullRequest, to group: PRGroup, state: PRActionState) -> MoveOutcome {
     guard let action = PRAction.move(to: group, state: state) else {
       flash(Self.cantMove(pr, to: group, state: state))
       return .stays
@@ -536,9 +544,10 @@ final class IslandStore {
     return expected[pr.id] == nil ? .stays : .moved
   }
 
-  /// PRs as a change just made leaves them, until GitHub's list shows it: the list comes from
-  /// its search, which takes a while to catch up. Dropped once the list agrees, the change
-  /// fails, or two minutes pass.
+  /// PRs as a change just made leaves them, until GitHub's list catches up: the list comes from
+  /// its search, which takes a while. The list takes over once its read of the PR is newer than
+  /// the change, whatever it says (someone may have changed the PR since), when the change
+  /// fails, or after two minutes.
   @ObservationIgnored private var expected: [String: ExpectedPR] = [:]
 
   private struct ExpectedPR {
@@ -551,6 +560,8 @@ final class IslandStore {
     withAnimation(Motion.snappy) {
       expected[pr.id] = .init(
         pr: current.after(action, queuePosition: nextQueuePosition(in: pr.repository)),
+        // The latest change's time: a list read newer than an earlier change but older than
+        // this one would show the PR without it.
         since: Date())
       regroup()
     }
@@ -569,7 +580,7 @@ final class IslandStore {
     let now = Date()
     return all.map { pr in
       guard let shown = expected[pr.id] else { return pr }
-      if pr.shows(shown.pr) || now.timeIntervalSince(shown.since) > 120 {
+      if pr.updatedAt > shown.since || now.timeIntervalSince(shown.since) > 120 {
         expected[pr.id] = nil
         return pr
       }
@@ -1115,6 +1126,8 @@ final class IslandStore {
   {
     didSet {
       if !isDemo { UserDefaults.standard.set(activityLayout.rawValue, forKey: "activityLayout") }
+      // The board counts auto-merge PRs as merging; the list doesn't.
+      regroupActivity()
     }
   }
   /// Stacks manually folded in the list or on the board, by the ID of their bottom PR.
@@ -1430,12 +1443,16 @@ final class IslandStore {
     let fresh = PRGrouping.repositories(
       matches, window: activityWindow, states: stateFilter, now: now)
     if fresh != repositories { repositories = fresh }
-    let unfiltered = PRGrouping.sections(matches, window: activityWindow, now: now)
+    let unfiltered = PRGrouping.sections(
+      matches, window: activityWindow, now: now, board: activityLayout == .board)
     let counts = unfiltered.map { StateCount(group: $0.group, count: $0.pullRequests.count) }
     if counts != stateCounts { stateCounts = counts }
     // No columns until GitHub has answered, so the board doesn't show empty ones while loading.
+    let board =
+      activityLayout == .board
+      ? unfiltered : PRGrouping.sections(matches, window: activityWindow, now: now, board: true)
     let columns =
-      github == nil ? [] : PRGrouping.boardColumns(unfiltered, states: stateFilter)
+      github == nil ? [] : PRGrouping.boardColumns(board, states: stateFilter)
     if columns != sections { sections = columns }
   }
 

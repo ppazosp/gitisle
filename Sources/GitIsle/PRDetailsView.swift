@@ -135,7 +135,7 @@ struct PRStateMenu: View {
   var body: some View {
     let state = store.pullRequestDetails[pr.id]?.actionState
     let actions = state.map(PRAction.available) ?? []
-    let busy = store.performingAction == pr.id
+    let busy = store.isChanging(pr.id)
     if let state, !actions.isEmpty {
       DropdownButton(id: Self.dropdownID(pr)) {
         Self.sections(actions, state: state) { store.perform($0, on: pr) }

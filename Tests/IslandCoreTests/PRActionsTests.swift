@@ -163,11 +163,6 @@ struct PRActionsTests {
       checks: "SUCCESS")
     let ready = draft.after(.readyForReview, queuePosition: 1)
     #expect(ready.group == .open)
-    // The list still says draft: it stands in until the list says the same.
-    #expect(!draft.shows(ready))
-    var caughtUp = draft
-    caughtUp.isDraft = false
-    #expect(caughtUp.shows(ready))
     // Into the queue at its end, and out again.
     let queued = ready.after(.enqueue, queuePosition: 3)
     #expect(queued.queuePosition == 3)
@@ -180,5 +175,58 @@ struct PRActionsTests {
     let read = queued.with(fresh, queuePosition: 9)
     #expect(read.autoMerge)
     #expect(read.queuePosition == nil)
+  }
+
+  @Test func aPredictedChangeAgreesWithThePredictedPR() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    // From each state, every change offered leaves the PR and what you can do next agreeing,
+    // so the menus and the board can act on it again before GitHub answers.
+    let starts: [(PullRequest, PRActionState)] = [
+      (
+        PullRequest(
+          id: "a", number: 1, repository: "o/r", title: "", url: url, isDraft: true,
+          headOID: "abc123"), state(draft: true)
+      ),
+      (
+        PullRequest(id: "b", number: 2, repository: "o/r", title: "", url: url, headOID: "abc123"),
+        state(queue: true)
+      ),
+      (
+        PullRequest(id: "c", number: 3, repository: "o/r", title: "", url: url, headOID: "abc123"),
+        state(merge: "BLOCKED")
+      ),
+      (
+        PullRequest(
+          id: "d", number: 4, repository: "o/r", title: "", url: url, headOID: "abc123",
+          queuePosition: 1), state(inQueue: true, queue: true)
+      ),
+      (
+        PullRequest(
+          id: "e", number: 5, repository: "o/r", title: "", url: url, headOID: "abc123",
+          autoMerge: true), state(canDisable: true, auto: true, merge: "BLOCKED")
+      ),
+    ]
+    for (pr, start) in starts {
+      for action in PRAction.quick(start) where action != .merge {
+        let next = pr.after(action, queuePosition: 1)
+        let predicted = start.after(action)
+        #expect(predicted.isDraft == next.isDraft, "\(action) on \(pr.id)")
+        #expect(predicted.autoMergeOn == next.autoMerge, "\(action) on \(pr.id)")
+        #expect(predicted.inQueue == (next.queuePosition != nil), "\(action) on \(pr.id)")
+      }
+    }
+  }
+
+  @Test func theBoardShowsAutoMergePRsAsMerging() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    let waiting = PullRequest(
+      id: "w", number: 7, repository: "o/r", title: "", url: url, checks: "PENDING",
+      autoMerge: true)
+    // The list keeps it open; the board, where turning auto-merge on is a drop on Merging,
+    // shows it there.
+    #expect(waiting.group == .open)
+    #expect(waiting.boardGroup == .merging)
+    #expect(
+      PRAction.move(to: .open, state: state(canDisable: true, auto: true)) == .disableAutoMerge)
   }
 }

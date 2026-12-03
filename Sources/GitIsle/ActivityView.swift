@@ -634,7 +634,7 @@ private struct PRContextMenu: View {
               store.perform(action, on: pr, fromPage: false)
             }
           }
-          .disabled(store.performingAction != nil)
+          .disabled(store.isChanging(pr.id))
         }
       }
       Divider()
@@ -787,7 +787,7 @@ struct PRRow: View {
         badge: true, menu: hasMenu,
         badgeHighlighted: hasMenu
           && (iconHovered || store.dropdown?.id == PRStateIconMenu.dropdownID(pr)),
-        busy: store.performingAction == pr.id
+        busy: store.isChanging(pr.id)
       ) {
         if let position = pr.queuePosition, pr.state == "OPEN" {
           Text(verbatim: "#\(position) in queue").font(.system(size: 11, weight: .medium))
@@ -876,7 +876,7 @@ private struct PRStateIconMenu: View {
         } label: {
           Color.clear.contentShape(Rectangle()).frame(width: rect.width, height: rect.height)
         }
-        .disabled(store.performingAction == pr.id)
+        .disabled(store.isChanging(pr.id))
         .onHover { inside in
           withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
           if inside { store.refreshQuickActionStates() }
@@ -1007,6 +1007,7 @@ private struct BoardView: View {
     if let drag {
       let lifted = drag.translation != .zero
       PRCardFace(pr: drag.pr, stackLink: store.stackLinks[drag.pr.id], hovered: true) {
+        if drag.landing { ProgressView().controlSize(.mini) }
         if drag.pr.state == "OPEN" { CheckBadge(pr: drag.pr) }
       }
       .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.popover))
@@ -1029,25 +1030,37 @@ private struct BoardView: View {
     }
     drag = BoardDrag(pr: pr, origin: drag?.origin ?? frame, translation: value.translation)
     let over = column(at: value.location)
-    let target = over == pr.group ? nil : over
+    let target = over == pr.boardGroup ? nil : over
     if target != dropTarget {
       withAnimation(.easeOut(duration: 0.12)) { dropTarget = target }
     }
   }
 
   /// A drop on another column makes the change that leads there, and the card lands in it at
-  /// once. Anywhere else, or when GitHub doesn't allow it, the card goes back to its place.
+  /// once. While GitHub is asked what it allows, the card waits where it was dropped. Anywhere
+  /// else, or when GitHub doesn't allow it, the card goes back to its place.
   private func dragEnded(_ value: DragGesture.Value) {
     guard let current = drag else { return }
     withAnimation(.easeOut(duration: 0.12)) { dropTarget = nil }
-    if let target = column(at: value.location), target != current.pr.group,
-      store.move(current.pr, to: target) == .moved
-    {
-      drag = nil
-      return
+    guard let target = column(at: value.location), target != current.pr.boardGroup else {
+      return slideBack(current)
     }
+    drag?.landing = true
+    Task {
+      let outcome = await store.move(current.pr, to: target)
+      guard drag?.pr.id == current.pr.id else { return }
+      if outcome == .moved {
+        drag = nil
+      } else {
+        slideBack(current)
+      }
+    }
+  }
+
+  private func slideBack(_ current: BoardDrag) {
     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
       drag?.translation = .zero
+      drag?.landing = false
     } completion: {
       if drag?.pr.id == current.pr.id, drag?.translation == .zero { drag = nil }
     }
@@ -1330,7 +1343,7 @@ private struct PRCard: View {
         pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id],
         hovered: hovered
       ) {
-        if store.performingAction == pr.id { ProgressView().controlSize(.mini) }
+        if store.isChanging(pr.id) { ProgressView().controlSize(.mini) }
         if pr.state == "OPEN" { PreviewChip(pr: pr) }
         if pr.state == "OPEN" { CheckBadge(pr: pr) }
       }
@@ -1341,6 +1354,8 @@ private struct PRCard: View {
       PRNumberLink(url: pr.url, bounds: $0, hovered: $numberHovered)
     }
     .smoothHover($hovered)
+    // Read what GitHub allows while the pointer is on the card, before it's picked up.
+    .onChange(of: hovered) { if hovered, pr.state == "OPEN" { store.refreshQuickActionStates() } }
     .onAppear {
       if store.previewHover == pr.id {
         hovered = true
@@ -1381,6 +1396,8 @@ struct BoardDrag: Equatable {
   var pr: PullRequest
   var origin: CGRect
   var translation: CGSize
+  /// Dropped, waiting for GitHub's word on what it allows.
+  var landing = false
 }
 
 /// How a board card tells the board it's being dragged.

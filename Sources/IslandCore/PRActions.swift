@@ -202,6 +202,35 @@ public enum PRAction: String, CaseIterable, Sendable {
   }
 }
 
+extension PRActionState {
+  /// What you can do once a change is made, predicted, so the menus and the board can act on
+  /// the PR again before GitHub's read of it comes back.
+  public func after(_ action: PRAction) -> PRActionState {
+    var next = self
+    switch action {
+    case .readyForReview:
+      next.isDraft = false
+    case .convertToDraft:
+      next.isDraft = true
+      next.autoMergeOn = false
+      next.inQueue = false
+    case .enableAutoMerge:
+      next.autoMergeOn = true
+      next.canDisableAutoMerge = true
+    case .disableAutoMerge:
+      next.autoMergeOn = false
+    case .enqueue:
+      next.inQueue = true
+    case .dequeue:
+      next.inQueue = false
+      next.autoMergeOn = false
+    case .merge:
+      next.isOpen = false
+    }
+    return next
+  }
+}
+
 extension PullRequest {
   /// The PR as a change just made leaves it. GitHub's list comes from its search, which takes a
   /// while to catch up, so the island shows this until the list does. A PR joining a merge queue
@@ -244,10 +273,12 @@ extension PullRequest {
     if !state.inQueue { next.mergingSince = state.autoMergeOn ? next.mergingSince : nil }
     return next
   }
+}
 
-  /// GitHub's list shows what `expected` does, so it no longer needs standing in for.
-  public func shows(_ expected: PullRequest) -> Bool {
-    state == expected.state && isDraft == expected.isDraft && autoMerge == expected.autoMerge
-      && (queuePosition != nil) == (expected.queuePosition != nil)
+extension PullRequest {
+  /// The board's column: a PR set to merge once its checks and reviews pass sits with the
+  /// merging ones, where a drop that turns auto-merge on puts it.
+  public var boardGroup: PRGroup? {
+    isWaitingToMerge ? .merging : group
   }
 }
