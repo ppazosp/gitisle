@@ -9,11 +9,21 @@ struct TreeView: View {
   let store: IslandStore
   @Binding var contentHeight: CGFloat
   let heightLimit: CGFloat
+  /// Repositories showing all their merged PRs, not just the latest few.
+  @State private var showAllMerged: Set<String> = []
+
+  /// Merged PRs shown per repository until asked for more: open ones always show.
+  private static let mergedLimit = 5
 
   var body: some View {
     let repos = PRTree.repos(
-      store.repositories, links: store.stackLinks, author: store.github?.login ?? "")
-    let rows = repos.reduce(0) { $0 + $1.rows.count + 1 }
+      store.repositories, links: store.stackLinks, author: store.github?.login ?? "",
+      mergedLimit: Self.mergedLimit, showAllMerged: showAllMerged)
+    let sections = Dictionary(
+      uniqueKeysWithValues: store.repositories.map { ($0.repository, $0) })
+    let rows = repos.reduce(0) { count, repo in
+      count + 2 + (store.collapsedRepositories.contains(repo.id) ? 0 : repo.rows.count)
+    }
     MeasuredColumn(
       fixedHeight: CGFloat(rows) * TreeMetrics.rowHeight >= heightLimit ? heightLimit : nil
     ) {
@@ -21,8 +31,22 @@ struct TreeView: View {
         if store.github != nil && repos.isEmpty {
           ActivityEmptyState(store: store)
         }
-        ForEach(repos) { repo in
-          RepoGraph(repo: repo)
+        ForEach(Array(repos.enumerated()), id: \.element.id) { index, repo in
+          let collapsed = store.collapsedRepositories.contains(repo.id)
+          if let section = sections[repo.id] {
+            // The list's header: a click folds the repository away, here and in the list.
+            RepositoryHeader(section: section, collapsed: collapsed, separated: index > 0) {
+              withAnimation(Motion.snappy) { store.toggleCollapsed(repo.id) }
+            }
+          }
+          if !collapsed {
+            RepoGraph(repo: repo)
+            if repo.hiddenMerged > 0 {
+              MoreMergedRow(count: repo.hiddenMerged) {
+                withAnimation(Motion.snappy) { _ = showAllMerged.insert(repo.id) }
+              }
+            }
+          }
         }
       }
       .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 6)
@@ -40,7 +64,6 @@ private struct RepoGraph: View {
   var body: some View {
     let graphWidth = TreeMetrics.graphWidth(lanes: repo.lanes)
     VStack(alignment: .leading, spacing: 0) {
-      RepoLabel(repo: repo).frame(height: TreeMetrics.headerHeight)
       ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
           ForEach(repo.rows, id: \.pr.id) { row in
@@ -172,19 +195,27 @@ private struct GraphRow: View {
   }
 }
 
-/// A repository's name over its graph, with its owner's picture.
-private struct RepoLabel: View {
-  let repo: PRTree.Repo
+/// "Show 7 more merged" under a repository's latest merges.
+private struct MoreMergedRow: View {
+  let count: Int
+  let reveal: () -> Void
+  @State private var hovered = false
 
   var body: some View {
-    let parts = repo.repository.split(separator: "/")
-    HStack(spacing: 7) {
-      RepoAvatar(url: repo.rows.lazy.compactMap(\.pr.ownerAvatar).first, size: 16)
-      (Text(verbatim: parts.count > 1 ? "\(parts[0])/" : "").foregroundStyle(.white.opacity(0.45))
-        + Text(verbatim: String(parts.last ?? "")).foregroundStyle(.white))
-        .font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+    Button(action: reveal) {
+      HStack(spacing: 6) {
+        Text("Show \(count) more merged")
+        GlyphView(glyph: .chevronDown, size: 10)
+      }
+      .font(.system(size: 12, weight: .medium))
+      .foregroundStyle(.white.opacity(hovered ? 0.95 : 0.6))
+      .frame(maxWidth: .infinity).frame(height: 26)
+      .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(hovered ? 0.06 : 0)))
+      .contentShape(Rectangle())
     }
-    .padding(.leading, 2)
+    .buttonStyle(.plain)
+    .smoothHover($hovered)
+    .padding(.bottom, 6)
   }
 }
 
@@ -192,7 +223,6 @@ private struct RepoLabel: View {
 /// colour of its own, as GitLens gives them.
 private enum TreeMetrics {
   static let rowHeight: CGFloat = 28
-  static let headerHeight: CGFloat = 30
   static let laneSpacing: CGFloat = 14
 
   static func laneX(_ lane: Int) -> CGFloat { 10 + CGFloat(lane) * laneSpacing }

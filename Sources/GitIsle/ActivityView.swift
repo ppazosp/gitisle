@@ -260,7 +260,7 @@ private struct MorePRsRow: View {
 }
 
 /// Summarizes a repository's PR states and toggles its section.
-private struct RepositoryHeader: View {
+struct RepositoryHeader: View {
   let section: RepoSection
   let collapsed: Bool
   let separated: Bool

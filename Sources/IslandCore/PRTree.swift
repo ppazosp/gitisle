@@ -29,6 +29,8 @@ public enum PRTree {
     public var rows: [Row]
     /// Columns in use, main included.
     public var lanes: Int
+    /// Merged PRs left out past the latest few.
+    public var hiddenMerged = 0
     public var id: String { repository }
   }
 
@@ -37,14 +39,21 @@ public enum PRTree {
     pr.mergedAt ?? max(pr.updatedAt, pr.createdAt ?? pr.updatedAt)
   }
 
-  /// Each repository's PRs by `author`, as graph rows.
+  /// Each repository's PRs by `author`, as graph rows: every open one, and the latest
+  /// `mergedLimit` merged ones unless the repository is in `showAllMerged`.
   public static func repos(
-    _ sections: [RepoSection], links: [String: PRStacks.Link], author: String
+    _ sections: [RepoSection], links: [String: PRStacks.Link], author: String,
+    mergedLimit: Int = .max, showAllMerged: Set<String> = []
   ) -> [Repo] {
     sections.compactMap { section in
       let mine = section.pullRequests.filter { $0.author == author }
       guard !mine.isEmpty else { return nil }
-      return graph(mine, links: links, repository: section.repository)
+      let merged = mine.filter { $0.mergedAt != nil }.sorted { time($0) > time($1) }
+      let limit = showAllMerged.contains(section.repository) ? merged.count : mergedLimit
+      let shown = mine.filter { $0.mergedAt == nil } + merged.prefix(limit)
+      var repo = graph(shown, links: links, repository: section.repository)
+      repo.hiddenMerged = max(0, merged.count - limit)
+      return repo
     }
   }
 

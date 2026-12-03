@@ -691,13 +691,10 @@ private struct ExpandedIsland: View {
 
   static let activityHeight: CGFloat = 50
 
-  /// How tall the island may grow: settings and the tree grow with the screen, so more of them
-  /// shows at once; the rest stop at the usual height and scroll.
+  /// How tall the island may grow: settings grow with the screen, so more of them shows at
+  /// once; the rest stop at the usual height and scroll.
   static func maxHeight(_ metrics: IslandMetrics, store: IslandStore) -> CGFloat {
-    let tall =
-      store.showingSettings
-      || (store.activityLayout == .tree && !store.showingTour && store.detailsPullRequest == nil)
-    return tall ? metrics.maxTallHeight : metrics.maxExpandedHeight
+    store.showingSettings ? metrics.maxTallHeight : metrics.maxExpandedHeight
   }
 
   static func chromeHeight(_ metrics: IslandMetrics, store: IslandStore) -> CGFloat {

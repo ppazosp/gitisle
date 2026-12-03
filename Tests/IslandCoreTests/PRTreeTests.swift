@@ -74,4 +74,21 @@ struct PRTreeTests {
   @Test func aRepositoryWithNoneOfYoursIsLeftOut() {
     #expect(graph([pr(1, opened: 2, author: "teammate")]).isEmpty)
   }
+
+  @Test func onlyTheLatestMergedShowUntilAskedForAll() throws {
+    let prs =
+      (1...8).map { pr($0, opened: Double(100 - $0 * 10), merged: Double(95 - $0 * 10)) }
+      + [pr(20, opened: 50, active: 1)]
+    let sections = [RepoSection(repository: "o/r", pullRequests: prs)]
+    let few = try #require(
+      PRTree.repos(sections, links: [:], author: "me", mergedLimit: 3).first)
+    // Every open PR, and the three latest merges.
+    #expect(few.rows.map(\.pr.number) == [20, 8, 7, 6])
+    #expect(few.hiddenMerged == 5)
+    let all = try #require(
+      PRTree.repos(sections, links: [:], author: "me", mergedLimit: 3, showAllMerged: ["o/r"])
+        .first)
+    #expect(all.rows.count == 9)
+    #expect(all.hiddenMerged == 0)
+  }
 }
