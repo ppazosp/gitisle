@@ -39,6 +39,12 @@ struct WhatsNewTour: Equatable {
           "Drop a card on another column to make that change on GitHub. It moves at once, and "
           + "goes back if GitHub says no.",
         image: "whats-new-board-drag"),
+      WhatsNewPage(
+        title: "Your PRs as a tree",
+        text:
+          "A third view beside List and Board: each repository's main branch as a line, with a "
+          + "branch for every open PR and a dot for each merge.",
+        image: "whats-new-tree"),
     ],
     "0.5.0": [
       WhatsNewPage(
