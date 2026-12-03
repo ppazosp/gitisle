@@ -100,7 +100,7 @@ public enum PRAction: String, CaseIterable, Sendable {
     }
   }
 
-  /// Merging can't be undone, so it takes a second click, as on GitHub.
+  /// Merging can't be undone, so on the PR's page it takes a press and hold.
   public var needsConfirmation: Bool { self == .merge }
 
   /// The actions that apply now, the usual next step first.
@@ -136,8 +136,8 @@ public enum PRAction: String, CaseIterable, Sendable {
     available(state).filter { !($0 == .merge && state.queueEnabled) }
   }
 
-  /// The change that takes a PR to a board column, if GitHub allows it now. A merge can't be
-  /// undone, so the caller asks for it to be confirmed rather than making it on a drop.
+  /// The change that takes a PR to a board column, if GitHub allows it now: the queue where the
+  /// branch has one, otherwise a merge. Never an admin's merge past the queue.
   public static func move(to group: PRGroup, state: PRActionState) -> PRAction? {
     let wanted: [PRAction] =
       switch group {
@@ -260,6 +260,7 @@ extension PullRequest {
       next.state = "MERGED"
       next.mergedAt = now
       next.queuePosition = nil
+      next.mergeRequested = nil
     }
     return next
   }

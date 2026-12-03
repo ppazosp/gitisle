@@ -609,9 +609,8 @@ private struct StateChipSecondaryClick: NSViewRepresentable {
 }
 
 /// A PR's right-click menu: open or copy it, then the changes GitHub lets you make to it, as
-/// its state menu offers them, and its share card last. A merge can't be undone, so it opens
-/// the PR's page, where it takes a press and hold; an admin's merge past the merge queue stays
-/// on the page alone.
+/// its state menu offers them, and its share card last. An admin's merge past the merge queue
+/// stays on the PR's page alone.
 struct PRContextMenu: View {
   let pr: PullRequest
   @Environment(IslandStore.self) private var store: IslandStore?
@@ -628,13 +627,8 @@ struct PRContextMenu: View {
       {
         Divider()
         ForEach(actions, id: \.self) { action in
-          let title = action.label(state: state)
-          Button(action.needsConfirmation ? "\(title)…" : title) {
-            if action.needsConfirmation {
-              store.confirmMerge(pr)
-            } else {
-              store.perform(action, on: pr, fromPage: false)
-            }
+          Button(action.label(state: state)) {
+            store.perform(action, on: pr, fromPage: false)
           }
           .disabled(store.isChanging(pr.id))
         }
@@ -896,7 +890,7 @@ private struct PRStateIconMenu: View {
     guard !actions.isEmpty else {
       return [note(PRStateMenu.stateName(state), hint: "GitHub doesn't let you change it now")]
     }
-    return PRStateMenu.sections(actions, state: state) {
+    return PRStateMenu.sections(actions, state: state, hold: false) {
       store.perform($0, on: pr, fromPage: false)
     }
   }

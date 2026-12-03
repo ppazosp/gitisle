@@ -367,12 +367,26 @@ final class IslandStore {
     let before = (expected: expected[pr.id], read: quickActionStates[pr.id])
     let change = (latestChange[pr.id] ?? 0) + 1
     latestChange[pr.id] = change
-    // The PR moves at once; a merge, which can't be undone, only once GitHub has made it.
-    if action != .merge {
+    // The PR moves at once. A merge, which can't be undone, shows as merging until GitHub has
+    // made it, and as merged only then.
+    if action == .merge {
+      expectMerging(pr)
+    } else {
       expect(action, on: pr)
       quickActionStates[pr.id] = .init(state: state.after(action), readAt: Date())
     }
-    guard !isDemo else { return flash(action.done) }
+    // Example data: the change takes a moment, as it does on GitHub.
+    guard !isDemo else {
+      changing.insert(pr.id)
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(1.5))
+        guard let self else { return }
+        if action == .merge { expect(action, on: pr) }
+        withAnimation(Motion.snappy) { _ = changing.remove(pr.id) }
+        flash(action.done)
+      }
+      return
+    }
     changing.insert(pr.id)
     Task { [weak self] in
       guard let self else { return }
@@ -508,20 +522,13 @@ final class IslandStore {
     return quickActionState(of: pr)
   }
 
-  /// A merge asked for away from the PR's page: it can't be undone, so the page opens with its
-  /// state menu open, where the merge takes a press and hold.
-  func confirmMerge(_ pr: PullRequest) {
-    dropdown = nil
-    pendingDropdown = PRStateMenu.dropdownID(pr)
-    withAnimation(Motion.snappy) { openDetails(pr) }
-  }
-
   /// What a drop on a board column did, so the card lands there or goes back.
   enum MoveOutcome { case moved, stays }
 
   /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
   /// With what GitHub allows already read, the PR moves at once; otherwise it's read first,
-  /// while the card waits where it was dropped.
+  /// while the card waits where it was dropped. A merge lands in the merging column, spinning,
+  /// and moves to merged once GitHub has made it.
   func move(_ pr: PullRequest, to group: PRGroup) async -> MoveOutcome {
     guard pr.state == "OPEN", pr.boardGroup != group else { return .stays }
     if changing.contains(pr.id) {
@@ -534,10 +541,6 @@ final class IslandStore {
     }
     guard let action = PRAction.move(to: group, state: state) else {
       flash(Self.cantMove(pr, to: group, state: state))
-      return .stays
-    }
-    if action == .merge {
-      confirmMerge(pr)
       return .stays
     }
     perform(action, on: pr, fromPage: false)
@@ -563,6 +566,17 @@ final class IslandStore {
         // The latest change's time: a list read newer than an earlier change but older than
         // this one would show the PR without it.
         since: Date())
+      regroup()
+    }
+  }
+
+  /// A merge asked of GitHub and not yet answered: the PR waits in the merging column.
+  private func expectMerging(_ pr: PullRequest) {
+    var current = shownPullRequests().first { $0.id == pr.id } ?? pr
+    current.mergeRequested = true
+    current.mergingSince = current.mergingSince ?? Date()
+    withAnimation(Motion.snappy) {
+      expected[pr.id] = .init(pr: current, since: Date())
       regroup()
     }
   }

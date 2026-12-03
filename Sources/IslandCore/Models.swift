@@ -122,6 +122,9 @@ public struct PullRequest: Codable, Hashable, Identifiable, Sendable {
   public var deletions: Int?
   public var changedFiles: Int?
   public var commitCount: Int?
+  /// GitIsle asked GitHub to merge it and is waiting for the answer: it shows as merging until
+  /// GitHub says it merged, or puts it back if GitHub refused. Never set by a read from GitHub.
+  public var mergeRequested: Bool?
 
   public init(
     id: String, number: Int, repository: String, title: String, url: URL, state: String = "OPEN",
@@ -195,6 +198,7 @@ public struct PullRequest: Codable, Hashable, Identifiable, Sendable {
   /// merge while checks run or reviews are missing, a PR is still waiting, not merging.
   public var isMerging: Bool {
     guard state == "OPEN", !isDraft else { return false }
+    if mergeRequested == true { return true }
     if queuePosition != nil { return ![.conflicts, .changesRequested].contains(status) }
     return autoMerge && status == .ready
   }
