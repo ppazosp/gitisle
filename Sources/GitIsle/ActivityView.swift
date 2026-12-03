@@ -35,6 +35,8 @@ struct ActivityView: View {
     .environment(\.openPullRequest) { pr in
       withAnimation(Motion.snappy) { store.openDetails(pr) }
     }
+    // What GitHub lets you do to each open PR, for the state menus and the board.
+    .onAppear { store.refreshQuickActionStates() }
     .environment(\.stackLinks, store.stackLinks)
     .environment(store)
   }
@@ -604,7 +606,10 @@ private struct StateChipSecondaryClick: NSViewRepresentable {
   }
 }
 
-/// A PR's right-click menu: open or copy it, and for a merged PR, its share card.
+/// A PR's right-click menu: open or copy it, then the changes GitHub lets you make to it, as
+/// its state menu offers them, and its share card last. A merge can't be undone, so it opens
+/// the PR's page, where it takes a press and hold; an admin's merge past the merge queue stays
+/// on the page alone.
 private struct PRContextMenu: View {
   let pr: PullRequest
   @Environment(IslandStore.self) private var store: IslandStore?
@@ -616,6 +621,22 @@ private struct PRContextMenu: View {
       NSPasteboard.general.setString(pr.url.absoluteString, forType: .string)
     }
     if let store {
+      if let state = store.quickActionState(of: pr), case let actions = PRAction.quick(state),
+        !actions.isEmpty
+      {
+        Divider()
+        ForEach(actions, id: \.self) { action in
+          let title = action.label(state: state)
+          Button(action.needsConfirmation ? "\(title)…" : title) {
+            if action.needsConfirmation {
+              store.confirmMerge(pr)
+            } else {
+              store.perform(action, on: pr, fromPage: false)
+            }
+          }
+          .disabled(store.isChanging(pr.id))
+        }
+      }
       Divider()
       ShareCardActions(store: store, pr: pr)
     }
@@ -664,7 +685,20 @@ struct PRRowFace<Trailing: View>: View {
   var numberLink = false
   var stackLink: PRStacks.Link?
   var hovered = false
+  /// In the list: the state icon sits in a circle of its own, which lights up in the state's
+  /// colour when it opens the PR's state menu (`menu`).
+  var badge = false
+  var menu = false
+  /// The pointer is on the icon, or its menu is open.
+  var badgeHighlighted = false
+  /// GitHub is making a change to the PR's state.
+  var busy = false
   @ViewBuilder let trailing: Trailing
+
+  /// The icon's circle, the same on every list row so titles line up. As wide as the row's
+  /// side padding is from it, so its highlight sits the same distance from the row's top,
+  /// bottom and side.
+  static var badgeWidth: CGFloat { 30 }
 
   var body: some View {
     HStack(spacing: 10) {
@@ -672,7 +706,18 @@ struct PRRowFace<Trailing: View>: View {
         StackConnector(depth: min(depth, 3))
       }
       if let pile {
-        StackIcon(pile: pile).frame(width: 18)
+        StackIcon(pile: pile).frame(width: badge ? Self.badgeWidth : 18)
+      } else if badge {
+        Group {
+          if busy {
+            ProgressView().controlSize(.small).scaleEffect(0.8)
+          } else {
+            GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
+          }
+        }
+        .frame(width: Self.badgeWidth, height: Self.badgeWidth)
+        .background(Circle().fill(pr.glyphColor.opacity(badgeHighlighted ? 0.22 : 0)))
+        .anchorPreference(key: PRIconBounds.self, value: .bounds) { $0 }
       } else {
         GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
           .frame(width: 18)
@@ -710,11 +755,14 @@ struct PRRow: View {
   @State private var hovered = false
   /// The pointer is on the PR's number, its link to GitHub.
   @State private var numberHovered = false
+  /// The pointer is on the state icon, which opens the PR's state menu.
+  @State private var iconHovered = false
   @Environment(\.openPullRequest) private var open
   @Environment(\.stackLinks) private var stacks
   @Environment(IslandStore.self) private var store
 
   var body: some View {
+    let hasMenu = pile == nil && pr.state == "OPEN"
     Button {
       // ⌘-click opens GitHub, as a link would.
       if NSEvent.modifierFlags.contains(.command) {
@@ -726,7 +774,11 @@ struct PRRow: View {
       }
     } label: {
       PRRowFace(
-        pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id], hovered: hovered
+        pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id], hovered: hovered,
+        badge: true, menu: hasMenu,
+        badgeHighlighted: hasMenu
+          && (iconHovered || store.dropdown?.id == PRStateIconMenu.dropdownID(pr)),
+        busy: store.isChanging(pr.id)
       ) {
         if let position = pr.queuePosition, pr.state == "OPEN" {
           Text(verbatim: "#\(position) in queue").font(.system(size: 11, weight: .medium))
@@ -743,6 +795,9 @@ struct PRRow: View {
     .buttonStyle(PressableStyle())
     .overlayPreferenceValue(PRNumberBounds.self) {
       PRNumberLink(url: pr.url, bounds: $0, hovered: $numberHovered)
+    }
+    .overlayPreferenceValue(PRIconBounds.self) { bounds in
+      if hasMenu { PRStateIconMenu(pr: pr, bounds: bounds, hovered: $iconHovered) }
     }
     .smoothHover($hovered)
     .onAppear {
@@ -783,6 +838,74 @@ struct PRNumberBounds: PreferenceKey {
   }
 }
 
+/// Where a row's state icon is, so its menu can sit over it.
+struct PRIconBounds: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = value ?? nextValue()
+  }
+}
+
+/// An open PR's state icon in the list, as a control: it opens the menu the PR's number badge
+/// opens on its page, without the admin's merge past the merge queue, which stays there. It
+/// sits over the icon, above the row's own button, as the number's link does.
+private struct PRStateIconMenu: View {
+  let pr: PullRequest
+  let bounds: Anchor<CGRect>?
+  @Binding var hovered: Bool
+  @Environment(IslandStore.self) private var store
+
+  static func dropdownID(_ pr: PullRequest) -> String { "row-state-\(pr.id)" }
+
+  var body: some View {
+    let state = store.quickActionState(of: pr)
+    GeometryReader { proxy in
+      if let bounds {
+        let rect = proxy[bounds]
+        DropdownButton(id: Self.dropdownID(pr)) {
+          sections(state)
+        } label: {
+          Color.clear.contentShape(Rectangle()).frame(width: rect.width, height: rect.height)
+        }
+        .disabled(store.isChanging(pr.id))
+        .onHover { inside in
+          withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
+          if inside { store.refreshQuickActionStates() }
+        }
+        .hint("Change state")
+        .accessibilityLabel("Change the state of number \(pr.number)")
+        // Placed, not offset: the dropdown opens from the control's laid-out frame.
+        .position(x: rect.midX, y: rect.midY)
+      }
+    }
+    // Read once the menu opened before GitHub answered: its rows fill in.
+    .onChange(of: state) {
+      guard store.dropdown?.id == Self.dropdownID(pr) else { return }
+      store.dropdown?.sections = sections(state)
+    }
+  }
+
+  private func sections(_ state: PRActionState?) -> [Dropdown.Section] {
+    guard let state else {
+      store.refreshQuickActionStates()
+      return [note("Reading from GitHub…")]
+    }
+    let actions = PRAction.quick(state)
+    guard !actions.isEmpty else {
+      return [note(PRStateMenu.stateName(state), hint: "GitHub doesn't let you change it now")]
+    }
+    return PRStateMenu.sections(actions, state: state) {
+      store.perform($0, on: pr, fromPage: false)
+    }
+  }
+
+  private func note(_ title: String, hint: String? = nil) -> Dropdown.Section {
+    Dropdown.Section(
+      id: "note", title: nil,
+      items: [Dropdown.Item(id: "note", title: title, enabled: false, hint: hint) {}])
+  }
+}
+
 /// Opens a PR on GitHub from its number. It sits over the number, above the row's own
 /// button: a button inside another button's label doesn't get its clicks.
 private struct PRNumberLink: View {
@@ -797,7 +920,9 @@ private struct PRNumberLink: View {
         Color.clear
           .contentShape(Rectangle())
           .frame(width: rect.width, height: rect.height)
-          .offset(x: rect.minX, y: rect.minY)
+          // Placed, not offset: an offset moves what's drawn, but the pointer's hover area
+          // stays at the row's corner, which lit the link up left of the title.
+          .position(x: rect.midX, y: rect.midY)
           .onTapGesture { NSWorkspace.shared.open(url) }
           .onHover { inside in
             withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
@@ -819,6 +944,14 @@ private struct BoardView: View {
   let heightLimit: CGFloat
   @State private var heights: [PRGroup: CGFloat] = [:]
   @State private var expanded: Set<PRGroup> = []
+  /// The column a dragged card is over, when it isn't the card's own.
+  @State private var dropTarget: PRGroup?
+  /// The card being dragged: the card itself follows the pointer, over the columns, and its
+  /// place in its column stays empty until it lands.
+  @State private var drag: BoardDrag?
+  @State private var columnFrames: [PRGroup: CGRect] = [:]
+
+  static let space = "board"
 
   var body: some View {
     // Every state the filters show keeps its column, even with no PRs in it.
@@ -842,12 +975,108 @@ private struct BoardView: View {
           report(next)
         }
         .frame(maxWidth: .infinity)
+        .background(dropHighlight(section.group))
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .named(Self.space))
+        } action: {
+          columnFrames[section.group] = $0
+        }
         .transition(.opacity)
       }
     }
     .padding(.horizontal, 16)
+    .overlay(alignment: .topLeading) { draggedCard }
+    .coordinateSpace(name: Self.space)
+    .environment(
+      \.boardDragging,
+      BoardDragging(draggedID: drag?.pr.id, changed: dragChanged, ended: dragEnded)
+    )
     .animation(Motion.snappy, value: store.sections)
     .onChange(of: store.sections.map(\.group)) { report(heights) }
+  }
+
+  /// The dragged card, over everything on the board, a little lifted.
+  @ViewBuilder private var draggedCard: some View {
+    if let drag {
+      let lifted = drag.translation != .zero
+      PRCardFace(pr: drag.pr, stackLink: store.stackLinks[drag.pr.id], hovered: true) {
+        if drag.landing {
+          ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 14)
+        }
+        if drag.pr.state == "OPEN" { CheckBadge(pr: drag.pr) }
+      }
+      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.popover))
+      .frame(width: drag.origin.width, height: drag.origin.height)
+      .scaleEffect(lifted ? 1.03 : 1)
+      .shadow(color: .black.opacity(lifted ? 0.45 : 0), radius: 14, y: 8)
+      .offset(
+        x: drag.origin.minX + drag.translation.width,
+        y: drag.origin.minY + drag.translation.height
+      )
+      .allowsHitTesting(false)
+    }
+  }
+
+  private func dragChanged(_ pr: PullRequest, from frame: CGRect, _ value: DragGesture.Value) {
+    if drag == nil {
+      // What GitHub allows is read as the card lifts, so the drop can act at once.
+      store.refreshQuickActionStates()
+      store.dropdown = nil
+    }
+    drag = BoardDrag(pr: pr, origin: drag?.origin ?? frame, translation: value.translation)
+    let over = column(at: value.location)
+    let target = over == pr.boardGroup ? nil : over
+    if target != dropTarget {
+      withAnimation(.easeOut(duration: 0.12)) { dropTarget = target }
+    }
+  }
+
+  /// A drop on another column makes the change that leads there, and the card lands in it at
+  /// once. While GitHub is asked what it allows, the card waits where it was dropped. Anywhere
+  /// else, or when GitHub doesn't allow it, the card goes back to its place.
+  private func dragEnded(_ value: DragGesture.Value) {
+    guard let current = drag else { return }
+    withAnimation(.easeOut(duration: 0.12)) { dropTarget = nil }
+    guard let target = column(at: value.location), target != current.pr.boardGroup else {
+      return slideBack(current)
+    }
+    drag?.landing = true
+    Task {
+      let outcome = await store.move(current.pr, to: target)
+      guard drag?.pr.id == current.pr.id else { return }
+      if outcome == .moved {
+        drag = nil
+      } else {
+        slideBack(current)
+      }
+    }
+  }
+
+  private func slideBack(_ current: BoardDrag) {
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+      drag?.translation = .zero
+      drag?.landing = false
+    } completion: {
+      if drag?.pr.id == current.pr.id, drag?.translation == .zero { drag = nil }
+    }
+  }
+
+  /// The column under the pointer: the nearest one across, once the pointer is below the
+  /// columns' tops.
+  private func column(at point: CGPoint) -> PRGroup? {
+    let shown = store.sections.compactMap { section in
+      columnFrames[section.group].map { (group: section.group, frame: $0) }
+    }
+    guard let top = shown.map(\.frame.minY).min(), point.y >= top - 20 else { return nil }
+    return shown.min { abs($0.frame.midX - point.x) < abs($1.frame.midX - point.x) }?.group
+  }
+
+  private func dropHighlight(_ group: PRGroup) -> some View {
+    RoundedRectangle(cornerRadius: 12, style: .continuous)
+      .fill(group.color.opacity(0.08))
+      .strokeBorder(group.color.opacity(0.45), lineWidth: 1)
+      .padding(.horizontal, -4)
+      .opacity(dropTarget == group ? 1 : 0)
   }
 
   /// An empty column's placeholder sits in the middle of the board as tall as it shows: the
@@ -1085,12 +1314,18 @@ private struct PRCard: View {
   @State private var hovered = false
   /// The pointer is on the PR's number, its link to GitHub.
   @State private var numberHovered = false
+  /// Where the card sits on the board, for a drag to lift it from.
+  @State private var frame: CGRect = .zero
+  /// A drag just ended on it, so the click that ends it doesn't open the PR.
+  @State private var dragged = false
   @Environment(\.openPullRequest) private var open
   @Environment(\.stackLinks) private var stacks
+  @Environment(\.boardDragging) private var dragging
   @Environment(IslandStore.self) private var store
 
   var body: some View {
     Button {
+      guard !dragged else { return }
       if NSEvent.modifierFlags.contains(.command) {
         NSWorkspace.shared.open(pr.url)
       } else if let tap {
@@ -1103,6 +1338,10 @@ private struct PRCard: View {
         pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id],
         hovered: hovered
       ) {
+        if store.isChanging(pr.id) {
+          // Laid out as tall as the line, so the card doesn't grow while it spins.
+          ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 14)
+        }
         if pr.state == "OPEN" { PreviewChip(pr: pr) }
         if pr.state == "OPEN" { CheckBadge(pr: pr) }
       }
@@ -1113,6 +1352,8 @@ private struct PRCard: View {
       PRNumberLink(url: pr.url, bounds: $0, hovered: $numberHovered)
     }
     .smoothHover($hovered)
+    // Read what GitHub allows while the pointer is on the card, before it's picked up.
+    .onChange(of: hovered) { if hovered, pr.state == "OPEN" { store.refreshQuickActionStates() } }
     .onAppear {
       if store.previewHover == pr.id {
         hovered = true
@@ -1121,9 +1362,52 @@ private struct PRCard: View {
     }
     .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
+    // While dragged, the card is the one following the pointer; its place stays empty.
+    .opacity(dragging?.draggedID == pr.id ? 0 : 1)
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(BoardView.space))
+    } action: {
+      frame = $0
+    }
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 4, coordinateSpace: .named(BoardView.space))
+        .onChanged { value in
+          dragged = true
+          dragging?.changed(pr, frame, value)
+        }
+        .onEnded { value in
+          dragging?.ended(value)
+          Task {
+            try? await Task.sleep(for: .seconds(0.2))
+            dragged = false
+          }
+        },
+      including: pr.state == "OPEN" && dragging != nil ? .all : .subviews
+    )
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
   }
+}
+
+/// A card dragged across the board: the PR, where it was picked up, and how far it has moved.
+struct BoardDrag: Equatable {
+  var pr: PullRequest
+  var origin: CGRect
+  var translation: CGSize
+  /// Dropped, waiting for GitHub's word on what it allows.
+  var landing = false
+}
+
+/// How a board card tells the board it's being dragged.
+struct BoardDragging {
+  var draggedID: String?
+  var changed: (PullRequest, CGRect, DragGesture.Value) -> Void
+  var ended: (DragGesture.Value) -> Void
+}
+
+extension EnvironmentValues {
+  /// Only on the board, whose cards can be dragged between columns.
+  @Entry var boardDragging: BoardDragging?
 }
 
 /// A stack's PRs in one board column, as a pile with its top PR in front and the cards below

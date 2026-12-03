@@ -129,6 +129,27 @@ public enum PRAction: String, CaseIterable, Sendable {
     return actions
   }
 
+  /// The changes offered away from the PR's page: on a list row's state menu, its right-click
+  /// menu and the board. All of `available` but an admin's merge past the merge queue, which
+  /// stays on the page.
+  public static func quick(_ state: PRActionState) -> [PRAction] {
+    available(state).filter { !($0 == .merge && state.queueEnabled) }
+  }
+
+  /// The change that takes a PR to a board column, if GitHub allows it now. A merge can't be
+  /// undone, so the caller asks for it to be confirmed rather than making it on a drop.
+  public static func move(to group: PRGroup, state: PRActionState) -> PRAction? {
+    let wanted: [PRAction] =
+      switch group {
+      case .draft: [.convertToDraft]
+      case .open: [.readyForReview, .dequeue, .disableAutoMerge]
+      case .merging: [.enqueue, .enableAutoMerge, .merge]
+      case .merged: [.merge]
+      }
+    let offered = quick(state)
+    return wanted.first(where: offered.contains)
+  }
+
   /// The GraphQL mutation that makes the change, and its variables.
   public func mutation(pullRequestID id: String, state: PRActionState) -> (String, [String: Any]) {
     switch self {
@@ -178,5 +199,86 @@ public enum PRAction: String, CaseIterable, Sendable {
         """, ["id": id, "method": state.mergeMethod, "head": state.headOID]
       )
     }
+  }
+}
+
+extension PRActionState {
+  /// What you can do once a change is made, predicted, so the menus and the board can act on
+  /// the PR again before GitHub's read of it comes back.
+  public func after(_ action: PRAction) -> PRActionState {
+    var next = self
+    switch action {
+    case .readyForReview:
+      next.isDraft = false
+    case .convertToDraft:
+      next.isDraft = true
+      next.autoMergeOn = false
+      next.inQueue = false
+    case .enableAutoMerge:
+      next.autoMergeOn = true
+      next.canDisableAutoMerge = true
+    case .disableAutoMerge:
+      next.autoMergeOn = false
+    case .enqueue:
+      next.inQueue = true
+    case .dequeue:
+      next.inQueue = false
+      next.autoMergeOn = false
+    case .merge:
+      next.isOpen = false
+    }
+    return next
+  }
+}
+
+extension PullRequest {
+  /// The PR as a change just made leaves it. GitHub's list comes from its search, which takes a
+  /// while to catch up, so the island shows this until the list does. A PR joining a merge queue
+  /// takes `queuePosition`, a guess until GitHub says.
+  public func after(_ action: PRAction, queuePosition: Int, at now: Date = Date()) -> PullRequest {
+    var next = self
+    switch action {
+    case .readyForReview:
+      next.isDraft = false
+    case .convertToDraft:
+      next.isDraft = true
+      next.autoMerge = false
+      next.queuePosition = nil
+    case .enableAutoMerge:
+      next.autoMerge = true
+    case .disableAutoMerge:
+      next.autoMerge = false
+    case .enqueue:
+      next.queuePosition = queuePosition
+      next.mergingSince = now
+    case .dequeue:
+      next.queuePosition = nil
+      next.queueState = nil
+      next.autoMerge = false
+      next.mergingSince = nil
+    case .merge:
+      next.state = "MERGED"
+      next.mergedAt = now
+      next.queuePosition = nil
+    }
+    return next
+  }
+
+  /// The PR as GitHub's own read of its state says it is now, for the parts the list shows.
+  public func with(_ state: PRActionState, queuePosition: Int) -> PullRequest {
+    var next = self
+    next.isDraft = state.isDraft
+    next.autoMerge = state.autoMergeOn
+    next.queuePosition = state.inQueue ? (self.queuePosition ?? queuePosition) : nil
+    if !state.inQueue { next.mergingSince = state.autoMergeOn ? next.mergingSince : nil }
+    return next
+  }
+}
+
+extension PullRequest {
+  /// The board's column: a PR set to merge once its checks and reviews pass sits with the
+  /// merging ones, where a drop that turns auto-merge on puts it.
+  public var boardGroup: PRGroup? {
+    isWaitingToMerge ? .merging : group
   }
 }

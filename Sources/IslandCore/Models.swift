@@ -361,13 +361,14 @@ public enum PRGrouping {
     }
   }
 
+  /// `board` groups as the board's columns do (see `PullRequest.boardGroup`).
   public static func sections(
-    _ pullRequests: [PullRequest], window: ActivityWindow, now: Date = Date()
+    _ pullRequests: [PullRequest], window: ActivityWindow, now: Date = Date(), board: Bool = false
   ) -> [PRSection] {
     let start = window.cutoff(at: now)
     var buckets: [PRGroup: [PullRequest]] = [:]
     for pr in pullRequests {
-      guard let group = pr.group else { continue }
+      guard let group = board ? pr.boardGroup : pr.group else { continue }
       guard pr.activityDate >= start else { continue }
       buckets[group, default: []].append(pr)
     }

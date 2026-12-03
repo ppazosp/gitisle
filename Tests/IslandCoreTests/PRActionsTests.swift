@@ -127,4 +127,106 @@ struct PRActionsTests {
     #expect(
       GitHubService.restMerge(.merge, repository: "o/../x", number: 7, state: stacked) == nil)
   }
+
+  @Test func awayFromThePageAnAdminCantMergePastTheQueue() {
+    // The page offers an admin's merge past the queue; the list, its menus and the board don't.
+    let admin = state(queue: true, admin: true)
+    #expect(PRAction.quick(admin) == [.enqueue, .convertToDraft])
+    // Without a queue, a merge is an ordinary merge and is offered everywhere.
+    #expect(PRAction.quick(state()) == [.merge, .convertToDraft])
+    #expect(PRAction.quick(state(draft: true)) == [.readyForReview])
+  }
+
+  @Test func aDropOnAColumnMakesTheChangeThatLeadsThere() {
+    #expect(PRAction.move(to: .open, state: state(draft: true)) == .readyForReview)
+    #expect(PRAction.move(to: .draft, state: state()) == .convertToDraft)
+    #expect(PRAction.move(to: .merging, state: state(queue: true)) == .enqueue)
+    #expect(
+      PRAction.move(to: .merging, state: state(queue: true, merge: "BLOCKED")) == .enableAutoMerge)
+    #expect(PRAction.move(to: .open, state: state(inQueue: true, queue: true)) == .dequeue)
+    #expect(
+      PRAction.move(to: .open, state: state(canDisable: true, auto: true)) == .disableAutoMerge)
+    // A merge comes back for the caller to confirm; never an admin's merge past the queue.
+    #expect(PRAction.move(to: .merged, state: state()) == .merge)
+    #expect(PRAction.move(to: .merging, state: state()) == .merge)
+    #expect(PRAction.move(to: .merged, state: state(queue: true, admin: true)) == nil)
+    // Nothing GitHub allows: a draft can't go straight to merging, nor a queued PR to draft.
+    #expect(PRAction.move(to: .merging, state: state(draft: true)) == nil)
+    #expect(PRAction.move(to: .draft, state: state(inQueue: true, queue: true)) == nil)
+    #expect(PRAction.move(to: .open, state: state(draft: true, canUpdate: false)) == nil)
+  }
+
+  @Test func aChangeShowsAtOnceUntilGitHubsListCatchesUp() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    let draft = PullRequest(
+      id: "PR_7", number: 7, repository: "o/r", title: "Example", url: url, isDraft: true,
+      checks: "SUCCESS")
+    let ready = draft.after(.readyForReview, queuePosition: 1)
+    #expect(ready.group == .open)
+    // Into the queue at its end, and out again.
+    let queued = ready.after(.enqueue, queuePosition: 3)
+    #expect(queued.queuePosition == 3)
+    #expect(queued.group == .merging)
+    #expect(queued.after(.dequeue, queuePosition: 1).group == .open)
+    #expect(ready.after(.convertToDraft, queuePosition: 1).group == .draft)
+    #expect(ready.after(.merge, queuePosition: 1).group == .merged)
+    // GitHub's own read wins over the guess: auto-merge on, not yet in the queue.
+    let fresh = state(canDisable: true, auto: true, merge: "BLOCKED")
+    let read = queued.with(fresh, queuePosition: 9)
+    #expect(read.autoMerge)
+    #expect(read.queuePosition == nil)
+  }
+
+  @Test func aPredictedChangeAgreesWithThePredictedPR() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    // From each state, every change offered leaves the PR and what you can do next agreeing,
+    // so the menus and the board can act on it again before GitHub answers.
+    let starts: [(PullRequest, PRActionState)] = [
+      (
+        PullRequest(
+          id: "a", number: 1, repository: "o/r", title: "", url: url, isDraft: true,
+          headOID: "abc123"), state(draft: true)
+      ),
+      (
+        PullRequest(id: "b", number: 2, repository: "o/r", title: "", url: url, headOID: "abc123"),
+        state(queue: true)
+      ),
+      (
+        PullRequest(id: "c", number: 3, repository: "o/r", title: "", url: url, headOID: "abc123"),
+        state(merge: "BLOCKED")
+      ),
+      (
+        PullRequest(
+          id: "d", number: 4, repository: "o/r", title: "", url: url, headOID: "abc123",
+          queuePosition: 1), state(inQueue: true, queue: true)
+      ),
+      (
+        PullRequest(
+          id: "e", number: 5, repository: "o/r", title: "", url: url, headOID: "abc123",
+          autoMerge: true), state(canDisable: true, auto: true, merge: "BLOCKED")
+      ),
+    ]
+    for (pr, start) in starts {
+      for action in PRAction.quick(start) where action != .merge {
+        let next = pr.after(action, queuePosition: 1)
+        let predicted = start.after(action)
+        #expect(predicted.isDraft == next.isDraft, "\(action) on \(pr.id)")
+        #expect(predicted.autoMergeOn == next.autoMerge, "\(action) on \(pr.id)")
+        #expect(predicted.inQueue == (next.queuePosition != nil), "\(action) on \(pr.id)")
+      }
+    }
+  }
+
+  @Test func theBoardShowsAutoMergePRsAsMerging() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    let waiting = PullRequest(
+      id: "w", number: 7, repository: "o/r", title: "", url: url, checks: "PENDING",
+      autoMerge: true)
+    // The list keeps it open; the board, where turning auto-merge on is a drop on Merging,
+    // shows it there.
+    #expect(waiting.group == .open)
+    #expect(waiting.boardGroup == .merging)
+    #expect(
+      PRAction.move(to: .open, state: state(canDisable: true, auto: true)) == .disableAutoMerge)
+  }
 }

@@ -135,23 +135,10 @@ struct PRStateMenu: View {
   var body: some View {
     let state = store.pullRequestDetails[pr.id]?.actionState
     let actions = state.map(PRAction.available) ?? []
-    let busy = store.performingAction == pr.id
+    let busy = store.isChanging(pr.id)
     if let state, !actions.isEmpty {
-      DropdownButton(id: "pr-state-\(pr.id)") {
-        [
-          Dropdown.Section(
-            id: "actions", title: nil,
-            items: actions.map { action in
-              Dropdown.Item(
-                id: action.rawValue, title: action.label(state: state),
-                glyph: Self.leadsTo(action).glyph, tint: Self.leadsTo(action).color,
-                detail: action.needsConfirmation ? "Hold" : nil,
-                holdToConfirm: action.needsConfirmation
-              ) {
-                store.perform(action, on: pr)
-              }
-            })
-        ]
+      DropdownButton(id: Self.dropdownID(pr)) {
+        Self.sections(actions, state: state) { store.perform($0, on: pr) }
       } label: {
         WhenOpen { open in
           badge(
@@ -215,6 +202,29 @@ struct PRStateMenu: View {
     if state.inQueue { return "In merge queue" }
     if state.autoMergeOn { return "Auto-merge" }
     return "Open"
+  }
+
+  static func dropdownID(_ pr: PullRequest) -> String { "pr-state-\(pr.id)" }
+
+  /// The menu's rows: each change in the colour and icon of the state it leads to. A merge acts
+  /// only once held down.
+  static func sections(
+    _ actions: [PRAction], state: PRActionState, perform: @escaping (PRAction) -> Void
+  ) -> [Dropdown.Section] {
+    [
+      Dropdown.Section(
+        id: "actions", title: nil,
+        items: actions.map { action in
+          Dropdown.Item(
+            id: action.rawValue, title: action.label(state: state),
+            glyph: leadsTo(action).glyph, tint: leadsTo(action).color,
+            detail: action.needsConfirmation ? "Hold" : nil,
+            holdToConfirm: action.needsConfirmation
+          ) {
+            perform(action)
+          }
+        })
+    ]
   }
 
   /// The state an action moves the PR to, whose colour and icon it takes.
