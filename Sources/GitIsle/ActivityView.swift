@@ -684,18 +684,11 @@ struct PRRowFace<Trailing: View>: View {
   var numberLink = false
   var stackLink: PRStacks.Link?
   var hovered = false
-  /// In the list: the state shows as a badge, as on the PR's page, with a chevron when it
-  /// opens the PR's state menu.
-  var badge = false
-  var menu = false
-  /// The pointer is on the badge, or its menu is open.
-  var badgeHighlighted = false
+  /// The pointer is on the state icon, or its menu is open.
+  var iconHighlighted = false
   /// GitHub is making a change to the PR's state.
   var busy = false
   @ViewBuilder let trailing: Trailing
-
-  /// Badges with and without a chevron share one width, so titles line up.
-  static var badgeWidth: CGFloat { 44 }
 
   var body: some View {
     HStack(spacing: 10) {
@@ -704,27 +697,21 @@ struct PRRowFace<Trailing: View>: View {
       }
       if let pile {
         StackIcon(pile: pile).frame(width: 18)
-          .padding(.leading, badge ? 7 : 0)
-          .frame(width: badge ? Self.badgeWidth : nil, alignment: .leading)
-      } else if badge {
-        HStack(spacing: 4) {
+      } else {
+        Group {
           if busy {
-            ProgressView().controlSize(.mini).frame(width: 13)
+            ProgressView().controlSize(.mini)
           } else {
-            GlyphView(glyph: pr.glyph, size: 13)
-          }
-          if menu {
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.7)
+            GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
           }
         }
-        .foregroundStyle(pr.glyphColor)
-        .padding(.horizontal, 7).frame(height: 24)
-        .background(Capsule().fill(pr.glyphColor.opacity(badgeHighlighted ? 0.26 : 0.14)))
+        .frame(width: 18)
+        .background(
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(pr.glyphColor.opacity(iconHighlighted ? 0.24 : 0))
+            .frame(width: 28, height: 28)
+        )
         .anchorPreference(key: PRIconBounds.self, value: .bounds) { $0 }
-        .frame(width: Self.badgeWidth, alignment: .leading)
-      } else {
-        GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
-          .frame(width: 18)
       }
       VStack(alignment: .leading, spacing: 3) {
         Text(pr.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
@@ -759,7 +746,7 @@ struct PRRow: View {
   @State private var hovered = false
   /// The pointer is on the PR's number, its link to GitHub.
   @State private var numberHovered = false
-  /// The pointer is on the state badge, which opens the PR's state menu.
+  /// The pointer is on the state icon, which opens the PR's state menu.
   @State private var iconHovered = false
   @Environment(\.openPullRequest) private var open
   @Environment(\.stackLinks) private var stacks
@@ -779,8 +766,7 @@ struct PRRow: View {
     } label: {
       PRRowFace(
         pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id], hovered: hovered,
-        badge: true, menu: hasMenu,
-        badgeHighlighted: hasMenu
+        iconHighlighted: hasMenu
           && (iconHovered || store.dropdown?.id == PRStateIconMenu.dropdownID(pr)),
         busy: store.performingAction == pr.id
       ) {
@@ -842,7 +828,7 @@ struct PRNumberBounds: PreferenceKey {
   }
 }
 
-/// Where a row's state badge is, so its menu can sit over it.
+/// Where a row's state icon is, so its menu can sit over it.
 struct PRIconBounds: PreferenceKey {
   static let defaultValue: Anchor<CGRect>? = nil
   static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
@@ -850,7 +836,7 @@ struct PRIconBounds: PreferenceKey {
   }
 }
 
-/// An open PR's state badge in the list, as a control: it opens the menu the PR's number badge
+/// An open PR's state icon in the list, as a control: it opens the menu the PR's number badge
 /// opens on its page, without the admin's merge past the merge queue, which stays there. It
 /// sits over the icon, above the row's own button, as the number's link does.
 private struct PRStateIconMenu: View {
@@ -865,7 +851,7 @@ private struct PRStateIconMenu: View {
     let state = store.quickActionState(of: pr)
     GeometryReader { proxy in
       if let bounds {
-        let rect = proxy[bounds]
+        let rect = proxy[bounds].insetBy(dx: -5, dy: -5)
         DropdownButton(id: Self.dropdownID(pr)) {
           sections(state)
         } label: {
