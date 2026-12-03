@@ -943,7 +943,6 @@ private struct ExpandedIsland: View {
         selection: $store.activityWindow, fontSize: 11
       )
       .hint("Date range")
-      if store.activityLayout == .list { GraphToggle(on: $store.listGraph) }
       LayoutToggle(layout: $store.activityLayout)
     }
     .padding(.horizontal, 28)
@@ -1269,31 +1268,6 @@ struct PickerRow<Label: View>: View {
   }
 }
 
-/// Shows the list as a commit graph, or not.
-private struct GraphToggle: View {
-  @Binding var on: Bool
-  @State private var hovered = false
-
-  var body: some View {
-    Button {
-      withAnimation(Motion.snappy) { on.toggle() }
-    } label: {
-      GlyphView(glyph: .branch, size: 13)
-        .foregroundStyle(.white.opacity(on ? 1 : hovered ? 0.75 : 0.5))
-        .frame(width: 32, height: 26)
-        .background(Capsule().fill(.white.opacity(on ? 0.14 : hovered ? 0.08 : 0)))
-        .padding(2)
-        .background(Capsule().fill(.white.opacity(0.06)))
-        .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .smoothHover($hovered)
-    .hint(on ? "Hide branches" : "Show branches")
-    .accessibilityLabel("Branches")
-    .accessibilityAddTraits(on ? .isSelected : [])
-  }
-}
-
 /// Switches Activity between the repository list and the state board.
 private struct LayoutToggle: View {
   @Binding var layout: IslandStore.ActivityLayout
@@ -1302,7 +1276,10 @@ private struct LayoutToggle: View {
   var body: some View {
     HStack(spacing: 0) {
       ForEach(
-        [(IslandStore.ActivityLayout.list, Glyph.list, "List"), (.board, .board, "Board")],
+        [
+          (IslandStore.ActivityLayout.list, Glyph.list, "List"), (.board, .board, "Board"),
+          (.tree, .branch, "Tree"),
+        ],
         id: \.0
       ) { option, glyph, label in
         let selected = option == layout

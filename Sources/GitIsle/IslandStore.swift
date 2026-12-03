@@ -1130,11 +1130,6 @@ final class IslandStore {
       regroupActivity()
     }
   }
-  /// The list shows each repository's PRs as a commit graph, with a line for main and one for
-  /// each open PR, as GitLens draws them.
-  var listGraph = UserDefaults.standard.bool(forKey: "listGraph") {
-    didSet { if !isDemo { UserDefaults.standard.set(listGraph, forKey: "listGraph") } }
-  }
   /// Stacks manually folded in the list or on the board, by the ID of their bottom PR.
   private(set) var foldedStacks: Set<String> = []
 
@@ -1172,7 +1167,7 @@ final class IslandStore {
   @ObservationIgnored private var away = false
   @ObservationIgnored private var systemObservers: [NSObjectProtocol] = []
   enum ActivityLayout: String {
-    case list, board
+    case list, board, tree
   }
 
   /// `idle` blends into the notch; `live` shows work in progress; `banner` announces a change.

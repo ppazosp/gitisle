@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
       store.expanded = true
     }
     if arguments.contains("--board") { store.activityLayout = .board }
-    if arguments.contains("--graph") { store.listGraph = true }
+    if arguments.contains("--tree") { store.activityLayout = .tree }
     // `--window day|week|all` picks the activity window, for captures.
     if let index = arguments.firstIndex(of: "--window"), arguments.count > index + 1,
       let window = ActivityWindow(rawValue: arguments[index + 1])

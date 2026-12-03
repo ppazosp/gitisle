@@ -1,7 +1,7 @@
 import Foundation
 
-/// A repository's PRs as a commit graph, as GitLens draws one, beside the list's rows: a line
-/// for the main branch. A merged PR is a dot on main, at its merge. An open PR is a dot
+/// Your PRs as a commit graph, as GitLens draws one: a row per PR, newest first, on a line for
+/// each repository's main branch. A merged PR is a dot on main, at its merge. An open PR is a dot
 /// on a line of its own, which runs down from it to where the PR was opened and branches off main
 /// there, or off the PR it's stacked on. A line's column is freed below where it branches off, for
 /// another PR's line further down.
@@ -24,10 +24,14 @@ public enum PRTree {
     public var parentNumber: Int?
   }
 
-  public struct Graph: Equatable, Sendable {
+  public struct Repo: Equatable, Sendable, Identifiable {
+    public var repository: String
     public var rows: [Row]
     /// Columns in use, main included.
     public var lanes: Int
+    /// Merged PRs left out past the latest few.
+    public var hiddenMerged = 0
+    public var id: String { repository }
   }
 
   /// When a PR's row sits: its merge, or an open PR's latest activity.
@@ -35,17 +39,36 @@ public enum PRTree {
     pr.mergedAt ?? max(pr.updatedAt, pr.createdAt ?? pr.updatedAt)
   }
 
-  /// The graph for rows shown in this order, newest first, as a repository's list shows them.
-  public static func graph(_ prs: [PullRequest], links: [String: PRStacks.Link]) -> Graph {
-    let ordered = prs
-    let times = ordered.map(time)
-    let index = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($1.id, $0) })
-    var rows = ordered.map { Row(pr: $0, lane: 0, fork: nil) }
+  /// Each repository's PRs by `author`, as graph rows: every open one, and the latest
+  /// `mergedLimit` merged ones unless the repository is in `showAllMerged`.
+  public static func repos(
+    _ sections: [RepoSection], links: [String: PRStacks.Link], author: String,
+    mergedLimit: Int = .max, showAllMerged: Set<String> = []
+  ) -> [Repo] {
+    sections.compactMap { section in
+      let mine = section.pullRequests.filter { $0.author == author }
+      guard !mine.isEmpty else { return nil }
+      let merged = mine.filter { $0.mergedAt != nil }.sorted { time($0) > time($1) }
+      let limit = showAllMerged.contains(section.repository) ? merged.count : mergedLimit
+      let shown = mine.filter { $0.mergedAt == nil } + merged.prefix(limit)
+      var repo = graph(shown, links: links, repository: section.repository)
+      repo.hiddenMerged = max(0, merged.count - limit)
+      return repo
+    }
+  }
+
+  static func graph(_ prs: [PullRequest], links: [String: PRStacks.Link], repository: String)
+    -> Repo
+  {
+    let sorted = prs.sorted { (time($0), $0.number) > (time($1), $1.number) }
+    let times = sorted.map(time)
+    let index = Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1.id, $0) })
+    var rows = sorted.map { Row(pr: $0, lane: 0, fork: nil) }
 
     /// Where a moment falls among the rows, newest at 0.
     func position(_ date: Date) -> Double {
       guard let first = times.first, date < first else { return 0 }
-      for row in 0..<(times.count - 1) where times[row] >= date && times[row + 1] <= date {
+      for row in 0..<(times.count - 1) where times[row + 1] <= date {
         let span = times[row].timeIntervalSince(times[row + 1])
         return Double(row) + (span > 0 ? times[row].timeIntervalSince(date) / span : 0)
       }
@@ -53,7 +76,7 @@ public enum PRTree {
     }
 
     // Open PRs take columns; a stacked PR after the one it's built on, which its line joins.
-    let open = ordered.filter { $0.mergedAt == nil && $0.state == "OPEN" }
+    let open = sorted.filter { $0.mergedAt == nil && $0.state == "OPEN" }
       .sorted {
         (links[$0.id]?.depth ?? 0, index[$0.id] ?? 0) < (
           links[$1.id]?.depth ?? 0, index[$1.id] ?? 0
@@ -84,6 +107,6 @@ public enum PRTree {
       rows[row].fork = Fork(position: fork, lane: forkLane, parentNumber: parentNumber)
     }
     let lanes = (rows.map(\.lane).max() ?? 0) + 1
-    return Graph(rows: rows, lanes: lanes)
+    return Repo(repository: repository, rows: rows, lanes: lanes)
   }
 }

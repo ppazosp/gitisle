@@ -21,6 +21,8 @@ struct ActivityView: View {
         ActivityList(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       case .board:
         BoardView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
+      case .tree:
+        TreeView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       }
     }
     // Lay out the new content once. The island animates to that size.
@@ -52,19 +54,15 @@ private struct ActivityList: View {
     enum ID: Hashable {
       case header(String)
       case pile(String)
-      case graph(String)
     }
 
     case header(RepoSection, collapsed: Bool, separated: Bool)
     case pile([PullRequest], bottom: PullRequest, trailingSpace: Bool)
-    /// A repository's rows as a branch graph, every PR on a row of its own.
-    case graph(String, [PullRequest])
 
     var id: ID {
       switch self {
       case .header(let section, _, _): .header(section.id)
       case .pile(_, let bottom, _): .pile(bottom.id)
-      case .graph(let repository, _): .graph(repository)
       }
     }
   }
@@ -85,7 +83,6 @@ private struct ActivityList: View {
       case .header: count + 1
       case .pile(let pile, let bottom, _):
         count + (store.foldedStacks.contains(bottom.id) ? 1 : pile.count)
-      case .graph(_, let pullRequests): count + pullRequests.count
       }
     }
     MeasuredColumn(fixedHeight: CGFloat(rowCount) * 36 >= heightLimit ? heightLimit : nil) {
@@ -128,14 +125,6 @@ private struct ActivityList: View {
         shownByState[state, default: 0] += 1
         return shownByState[state, default: 0] <= activityPreviewLimit
       }
-    if store.listGraph {
-      // The graph shows stacks itself, so each PR has its own row, newest first.
-      let pullRequests = visible.flatMap { $0 }.sorted {
-        (PRTree.time($0), $0.number) > (PRTree.time($1), $1.number)
-      }
-      rows.append(.graph(section.id, pullRequests))
-      return (rows, visible.count < piles.count)
-    }
     for (index, pile) in visible.enumerated() {
       if let bottom = pile.first {
         rows.append(
@@ -163,10 +152,6 @@ private struct ActivityList: View {
       }
       .padding(.bottom, trailingSpace ? 8 : 0)
       .transition(.opacity)
-    case .graph(_, let pullRequests):
-      ListGraphSection(prs: pullRequests, links: store.stackLinks)
-        .padding(.bottom, 8)
-        .transition(.opacity)
     }
   }
 
@@ -710,8 +695,6 @@ struct PRRowFace<Trailing: View>: View {
   var badgeHighlighted = false
   /// GitHub is making a change to the PR's state.
   var busy = false
-  /// Room on the left for the list's branch graph, which draws its own stacks.
-  var graphInset: CGFloat = 0
   @ViewBuilder let trailing: Trailing
 
   /// The icon's circle, the same on every list row so titles line up. As wide as the row's
@@ -721,9 +704,7 @@ struct PRRowFace<Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      if graphInset > 0 {
-        Color.clear.frame(width: graphInset - 10)
-      } else if pile == nil, let depth = stackLink?.depth, depth > 0 {
+      if pile == nil, let depth = stackLink?.depth, depth > 0 {
         StackConnector(depth: min(depth, 3))
       }
       if let pile {
@@ -771,8 +752,6 @@ struct PRRow: View {
   let pr: PullRequest
   /// On a folded stack: the PRs it holds, counted in place of "on #436".
   var pile: [PullRequest]?
-  /// Room on the left for the list's branch graph.
-  var graphInset: CGFloat = 0
   /// What a click does instead of opening the PR, such as unfolding its stack.
   var tap: (() -> Void)?
   @State private var hovered = false
@@ -801,7 +780,7 @@ struct PRRow: View {
         badge: true, menu: hasMenu,
         badgeHighlighted: hasMenu
           && (iconHovered || store.dropdown?.id == PRStateIconMenu.dropdownID(pr)),
-        busy: store.isChanging(pr.id), graphInset: graphInset
+        busy: store.isChanging(pr.id)
       ) {
         if let position = pr.queuePosition, pr.state == "OPEN" {
           Text(verbatim: "#\(position) in queue").font(.system(size: 11, weight: .medium))
