@@ -353,12 +353,15 @@ final class IslandStore {
     guard let state, performingAction == nil,
       (fromPage ? PRAction.available(state) : PRAction.quick(state)).contains(action)
     else { return }
+    // The PR moves at once; a merge, which can't be undone, only once GitHub has made it.
+    if action != .merge { expect(action, on: pr) }
     guard !isDemo else { return flash(action.done) }
     performingAction = pr.id
     Task { [weak self] in
       guard let self else { return }
       do {
         try await githubService.perform(action, on: pr, state: state)
+        if action == .merge { expect(action, on: pr) }
         // Read the PR again before the spinner stops, so it turns to its new state the moment
         // it does, not a poll later. GitHub's background merge takes a moment: keep the spinner
         // and ask again, briefly, until GitHub shows the change, so the PR never looks
@@ -380,11 +383,24 @@ final class IslandStore {
         } while fresh == state && tries < 5
         withAnimation(Motion.snappy) {
           if let details { pullRequestDetails[pr.id] = details }
-          if let fresh { quickActionStates[pr.id] = .init(state: fresh, readAt: Date()) }
+          if let fresh {
+            quickActionStates[pr.id] = .init(state: fresh, readAt: Date())
+            // GitHub's own word on the change, which the list's search may not have yet.
+            if fresh.isOpen, let shown = expected[pr.id] {
+              expected[pr.id] = .init(
+                pr: shown.pr.with(fresh, queuePosition: nextQueuePosition(in: pr.repository)),
+                since: Date())
+              regroup()
+            }
+          }
           performingAction = nil
         }
         flash(action.done)
       } catch {
+        withAnimation(Motion.snappy) {
+          expected[pr.id] = nil
+          regroup()
+        }
         performingAction = nil
         flash(
           "Couldn't \(action.label(state: state).lowercased()): \(error.localizedDescription)"
@@ -481,19 +497,83 @@ final class IslandStore {
     withAnimation(Motion.snappy) { openDetails(pr) }
   }
 
+  /// What a drop on a board column did, so the card lands there or goes back.
+  enum MoveOutcome { case moved, stays }
+
   /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
-  func move(_ pr: PullRequest, to group: PRGroup) {
-    guard pr.state == "OPEN", pr.group != group, performingAction == nil else { return }
+  /// With what GitHub allows already read, the PR moves at once; otherwise it's read first and
+  /// the card goes back until then.
+  @discardableResult
+  func move(_ pr: PullRequest, to group: PRGroup) -> MoveOutcome {
+    guard pr.state == "OPEN", pr.group != group else { return .stays }
+    if let busy = performingAction {
+      let number = shownPullRequests().first { $0.id == busy }?.number
+      flash(number.map { "Still changing #\($0)" } ?? "Still making the last change")
+      return .stays
+    }
+    if let state = quickActionState(of: pr) { return move(pr, to: group, state: state) }
     Task { [weak self] in
       guard let self else { return }
       guard let state = await readQuickActionState(of: pr) else {
         return flash("Couldn't read #\(pr.number) from GitHub")
       }
-      guard let action = PRAction.move(to: group, state: state) else {
-        return flash(Self.cantMove(pr, to: group, state: state))
+      move(pr, to: group, state: state)
+    }
+    return .stays
+  }
+
+  @discardableResult
+  private func move(_ pr: PullRequest, to group: PRGroup, state: PRActionState) -> MoveOutcome {
+    guard let action = PRAction.move(to: group, state: state) else {
+      flash(Self.cantMove(pr, to: group, state: state))
+      return .stays
+    }
+    if action == .merge {
+      confirmMerge(pr)
+      return .stays
+    }
+    perform(action, on: pr, fromPage: false)
+    return expected[pr.id] == nil ? .stays : .moved
+  }
+
+  /// PRs as a change just made leaves them, until GitHub's list shows it: the list comes from
+  /// its search, which takes a while to catch up. Dropped once the list agrees, the change
+  /// fails, or two minutes pass.
+  @ObservationIgnored private var expected: [String: ExpectedPR] = [:]
+
+  private struct ExpectedPR {
+    var pr: PullRequest
+    var since: Date
+  }
+
+  private func expect(_ action: PRAction, on pr: PullRequest) {
+    let current = shownPullRequests().first { $0.id == pr.id } ?? pr
+    withAnimation(Motion.snappy) {
+      expected[pr.id] = .init(
+        pr: current.after(action, queuePosition: nextQueuePosition(in: pr.repository)),
+        since: Date())
+      regroup()
+    }
+  }
+
+  /// The end of a repository's merge queue, as far as the list knows.
+  private func nextQueuePosition(in repository: String) -> Int {
+    let queued = (github?.pullRequests ?? []).filter { $0.repository == repository }
+    return (queued.compactMap(\.queuePosition).max() ?? 0) + 1
+  }
+
+  /// The list as the island shows it: GitHub's, with the changes it hasn't caught up with yet.
+  private func shownPullRequests() -> [PullRequest] {
+    let all = github?.pullRequests ?? []
+    guard !expected.isEmpty else { return all }
+    let now = Date()
+    return all.map { pr in
+      guard let shown = expected[pr.id] else { return pr }
+      if pr.shows(shown.pr) || now.timeIntervalSince(shown.since) > 120 {
+        expected[pr.id] = nil
+        return pr
       }
-      if action == .merge { return confirmMerge(pr) }
-      perform(action, on: pr, fromPage: false)
+      return shown.pr
     }
   }
 
@@ -1297,7 +1377,7 @@ final class IslandStore {
   }
 
   private func regroup() {
-    let all = github?.pullRequests ?? []
+    let all = shownPullRequests()
     let open = all.filter { $0.state == "OPEN" }
     openPRs = open
     let links = PRStacks.links(all)
@@ -1335,7 +1415,7 @@ final class IslandStore {
 
   private func regroupActivity(now: Date = Date()) {
     activityGroupedAt = now
-    let all = github?.pullRequests ?? []
+    let all = shownPullRequests()
     let scoped = repositoryFilter.isEmpty ? all : all.filter { shows($0.repository) }
     let query = activityQuery
     let numberQuery = query.first == "#" ? String(query.dropFirst()) : query

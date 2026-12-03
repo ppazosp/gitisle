@@ -696,7 +696,7 @@ struct PRRowFace<Trailing: View>: View {
   @ViewBuilder let trailing: Trailing
 
   /// Badges with and without a chevron share one width, so titles line up.
-  static var badgeWidth: CGFloat { 44 }
+  static var badgeWidth: CGFloat { 48 }
 
   var body: some View {
     HStack(spacing: 10) {
@@ -705,22 +705,26 @@ struct PRRowFace<Trailing: View>: View {
       }
       if let pile {
         StackIcon(pile: pile).frame(width: 18)
-          .padding(.leading, badge ? 7 : 0)
+          .padding(.leading, badge ? 8 : 0)
           .frame(width: badge ? Self.badgeWidth : nil, alignment: .leading)
       } else if badge {
         HStack(spacing: 4) {
           if busy {
-            ProgressView().controlSize(.mini).frame(width: 13)
+            ProgressView().controlSize(.mini).frame(width: 14)
           } else {
-            GlyphView(glyph: pr.glyph, size: 13)
+            GlyphView(glyph: pr.glyph, size: 14)
           }
           if menu {
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.7)
           }
         }
         .foregroundStyle(pr.glyphColor)
-        .padding(.horizontal, 7).frame(height: 24)
-        .background(Capsule().fill(pr.glyphColor.opacity(badgeHighlighted ? 0.26 : 0.14)))
+        // As tall as the title and the line under it.
+        .padding(.horizontal, 8).frame(height: 34)
+        .background(
+          RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(pr.glyphColor.opacity(badgeHighlighted ? 0.26 : 0.14))
+        )
         .anchorPreference(key: PRIconBounds.self, value: .bounds) { $0 }
         .frame(width: Self.badgeWidth, alignment: .leading)
       } else {
@@ -947,8 +951,14 @@ private struct BoardView: View {
   let heightLimit: CGFloat
   @State private var heights: [PRGroup: CGFloat] = [:]
   @State private var expanded: Set<PRGroup> = []
-  /// The column a dragged card is over.
+  /// The column a dragged card is over, when it isn't the card's own.
   @State private var dropTarget: PRGroup?
+  /// The card being dragged: the card itself follows the pointer, over the columns, and its
+  /// place in its column stays empty until it lands.
+  @State private var drag: BoardDrag?
+  @State private var columnFrames: [PRGroup: CGRect] = [:]
+
+  static let space = "board"
 
   var body: some View {
     // Every state the filters show keeps its column, even with no PRs in it.
@@ -973,28 +983,84 @@ private struct BoardView: View {
         }
         .frame(maxWidth: .infinity)
         .background(dropHighlight(section.group))
-        // A card dropped on a column makes the change that leads to its state.
-        .dropDestination(for: String.self) { ids, _ in
-          guard let id = ids.first,
-            let pr = store.github?.pullRequests.first(where: { $0.id == id })
-          else { return false }
-          store.move(pr, to: section.group)
-          return true
-        } isTargeted: { inside in
-          withAnimation(.easeOut(duration: 0.12)) {
-            if inside {
-              dropTarget = section.group
-            } else if dropTarget == section.group {
-              dropTarget = nil
-            }
-          }
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .named(Self.space))
+        } action: {
+          columnFrames[section.group] = $0
         }
         .transition(.opacity)
       }
     }
     .padding(.horizontal, 16)
+    .overlay(alignment: .topLeading) { draggedCard }
+    .coordinateSpace(name: Self.space)
+    .environment(
+      \.boardDragging,
+      BoardDragging(draggedID: drag?.pr.id, changed: dragChanged, ended: dragEnded)
+    )
     .animation(Motion.snappy, value: store.sections)
     .onChange(of: store.sections.map(\.group)) { report(heights) }
+  }
+
+  /// The dragged card, over everything on the board, a little lifted.
+  @ViewBuilder private var draggedCard: some View {
+    if let drag {
+      let lifted = drag.translation != .zero
+      PRCardFace(pr: drag.pr, stackLink: store.stackLinks[drag.pr.id], hovered: true) {
+        if drag.pr.state == "OPEN" { CheckBadge(pr: drag.pr) }
+      }
+      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.popover))
+      .frame(width: drag.origin.width, height: drag.origin.height)
+      .scaleEffect(lifted ? 1.03 : 1)
+      .shadow(color: .black.opacity(lifted ? 0.45 : 0), radius: 14, y: 8)
+      .offset(
+        x: drag.origin.minX + drag.translation.width,
+        y: drag.origin.minY + drag.translation.height
+      )
+      .allowsHitTesting(false)
+    }
+  }
+
+  private func dragChanged(_ pr: PullRequest, from frame: CGRect, _ value: DragGesture.Value) {
+    if drag == nil {
+      // What GitHub allows is read as the card lifts, so the drop can act at once.
+      store.refreshQuickActionStates()
+      store.dropdown = nil
+    }
+    drag = BoardDrag(pr: pr, origin: drag?.origin ?? frame, translation: value.translation)
+    let over = column(at: value.location)
+    let target = over == pr.group ? nil : over
+    if target != dropTarget {
+      withAnimation(.easeOut(duration: 0.12)) { dropTarget = target }
+    }
+  }
+
+  /// A drop on another column makes the change that leads there, and the card lands in it at
+  /// once. Anywhere else, or when GitHub doesn't allow it, the card goes back to its place.
+  private func dragEnded(_ value: DragGesture.Value) {
+    guard let current = drag else { return }
+    withAnimation(.easeOut(duration: 0.12)) { dropTarget = nil }
+    if let target = column(at: value.location), target != current.pr.group,
+      store.move(current.pr, to: target) == .moved
+    {
+      drag = nil
+      return
+    }
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+      drag?.translation = .zero
+    } completion: {
+      if drag?.pr.id == current.pr.id, drag?.translation == .zero { drag = nil }
+    }
+  }
+
+  /// The column under the pointer: the nearest one across, once the pointer is below the
+  /// columns' tops.
+  private func column(at point: CGPoint) -> PRGroup? {
+    let shown = store.sections.compactMap { section in
+      columnFrames[section.group].map { (group: section.group, frame: $0) }
+    }
+    guard let top = shown.map(\.frame.minY).min(), point.y >= top - 20 else { return nil }
+    return shown.min { abs($0.frame.midX - point.x) < abs($1.frame.midX - point.x) }?.group
   }
 
   private func dropHighlight(_ group: PRGroup) -> some View {
@@ -1240,12 +1306,18 @@ private struct PRCard: View {
   @State private var hovered = false
   /// The pointer is on the PR's number, its link to GitHub.
   @State private var numberHovered = false
+  /// Where the card sits on the board, for a drag to lift it from.
+  @State private var frame: CGRect = .zero
+  /// A drag just ended on it, so the click that ends it doesn't open the PR.
+  @State private var dragged = false
   @Environment(\.openPullRequest) private var open
   @Environment(\.stackLinks) private var stacks
+  @Environment(\.boardDragging) private var dragging
   @Environment(IslandStore.self) private var store
 
   var body: some View {
     Button {
+      guard !dragged else { return }
       if NSEvent.modifierFlags.contains(.command) {
         NSWorkspace.shared.open(pr.url)
       } else if let tap {
@@ -1277,28 +1349,50 @@ private struct PRCard: View {
     }
     .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
-    .modifier(DragToColumn(pr: pr))
+    // While dragged, the card is the one following the pointer; its place stays empty.
+    .opacity(dragging?.draggedID == pr.id ? 0 : 1)
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(BoardView.space))
+    } action: {
+      frame = $0
+    }
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 4, coordinateSpace: .named(BoardView.space))
+        .onChanged { value in
+          dragged = true
+          dragging?.changed(pr, frame, value)
+        }
+        .onEnded { value in
+          dragging?.ended(value)
+          Task {
+            try? await Task.sleep(for: .seconds(0.2))
+            dragged = false
+          }
+        },
+      including: pr.state == "OPEN" && dragging != nil ? .all : .subviews
+    )
     .accessibilityLabel("\(pr.title), \(pr.repository) number \(pr.number), \(pr.stateLabel.text)")
     .prChecksControl(pr)
   }
 }
 
-/// An open PR's card can be dragged to another column, to make the change that leads there.
-private struct DragToColumn: ViewModifier {
-  let pr: PullRequest
-  @Environment(IslandStore.self) private var store
+/// A card dragged across the board: the PR, where it was picked up, and how far it has moved.
+struct BoardDrag: Equatable {
+  var pr: PullRequest
+  var origin: CGRect
+  var translation: CGSize
+}
 
-  func body(content: Content) -> some View {
-    if pr.state == "OPEN" {
-      content.onDrag {
-        // Read what GitHub allows while the card is in the air, so the drop can act at once.
-        store.refreshQuickActionStates()
-        return NSItemProvider(object: pr.id as NSString)
-      }
-    } else {
-      content
-    }
-  }
+/// How a board card tells the board it's being dragged.
+struct BoardDragging {
+  var draggedID: String?
+  var changed: (PullRequest, CGRect, DragGesture.Value) -> Void
+  var ended: (DragGesture.Value) -> Void
+}
+
+extension EnvironmentValues {
+  /// Only on the board, whose cards can be dragged between columns.
+  @Entry var boardDragging: BoardDragging?
 }
 
 /// A stack's PRs in one board column, as a pile with its top PR in front and the cards below

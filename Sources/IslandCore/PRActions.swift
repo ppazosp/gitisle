@@ -201,3 +201,53 @@ public enum PRAction: String, CaseIterable, Sendable {
     }
   }
 }
+
+extension PullRequest {
+  /// The PR as a change just made leaves it. GitHub's list comes from its search, which takes a
+  /// while to catch up, so the island shows this until the list does. A PR joining a merge queue
+  /// takes `queuePosition`, a guess until GitHub says.
+  public func after(_ action: PRAction, queuePosition: Int, at now: Date = Date()) -> PullRequest {
+    var next = self
+    switch action {
+    case .readyForReview:
+      next.isDraft = false
+    case .convertToDraft:
+      next.isDraft = true
+      next.autoMerge = false
+      next.queuePosition = nil
+    case .enableAutoMerge:
+      next.autoMerge = true
+    case .disableAutoMerge:
+      next.autoMerge = false
+    case .enqueue:
+      next.queuePosition = queuePosition
+      next.mergingSince = now
+    case .dequeue:
+      next.queuePosition = nil
+      next.queueState = nil
+      next.autoMerge = false
+      next.mergingSince = nil
+    case .merge:
+      next.state = "MERGED"
+      next.mergedAt = now
+      next.queuePosition = nil
+    }
+    return next
+  }
+
+  /// The PR as GitHub's own read of its state says it is now, for the parts the list shows.
+  public func with(_ state: PRActionState, queuePosition: Int) -> PullRequest {
+    var next = self
+    next.isDraft = state.isDraft
+    next.autoMerge = state.autoMergeOn
+    next.queuePosition = state.inQueue ? (self.queuePosition ?? queuePosition) : nil
+    if !state.inQueue { next.mergingSince = state.autoMergeOn ? next.mergingSince : nil }
+    return next
+  }
+
+  /// GitHub's list shows what `expected` does, so it no longer needs standing in for.
+  public func shows(_ expected: PullRequest) -> Bool {
+    state == expected.state && isDraft == expected.isDraft && autoMerge == expected.autoMerge
+      && (queuePosition != nil) == (expected.queuePosition != nil)
+  }
+}

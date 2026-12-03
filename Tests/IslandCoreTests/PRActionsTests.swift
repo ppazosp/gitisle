@@ -155,4 +155,31 @@ struct PRActionsTests {
     #expect(PRAction.move(to: .draft, state: state(inQueue: true, queue: true)) == nil)
     #expect(PRAction.move(to: .open, state: state(draft: true, canUpdate: false)) == nil)
   }
+
+  @Test func aChangeShowsAtOnceUntilGitHubsListCatchesUp() throws {
+    let url = try #require(URL(string: "https://github.com/o/r/pull/7"))
+    let draft = PullRequest(
+      id: "PR_7", number: 7, repository: "o/r", title: "Example", url: url, isDraft: true,
+      checks: "SUCCESS")
+    let ready = draft.after(.readyForReview, queuePosition: 1)
+    #expect(ready.group == .open)
+    // The list still says draft: it stands in until the list says the same.
+    #expect(!draft.shows(ready))
+    var caughtUp = draft
+    caughtUp.isDraft = false
+    #expect(caughtUp.shows(ready))
+    // Into the queue at its end, and out again.
+    let queued = ready.after(.enqueue, queuePosition: 3)
+    #expect(queued.queuePosition == 3)
+    #expect(queued.group == .merging)
+    #expect(queued.after(.dequeue, queuePosition: 1).group == .open)
+    #expect(ready.after(.convertToDraft, queuePosition: 1).group == .draft)
+    #expect(ready.after(.merge, queuePosition: 1).group == .merged)
+    // GitHub's own read wins over the guess: auto-merge on, not yet in the queue.
+    let fresh = state(canDisable: true, auto: true, merge: "BLOCKED")
+    let read = queued.with(fresh, queuePosition: 9)
+    #expect(read.autoMerge)
+    #expect(read.queuePosition == nil)
+  }
 }
+
