@@ -348,6 +348,8 @@ final class IslandStore {
   /// merges past a merge queue.
   func perform(_ action: PRAction, on pr: PullRequest, fromPage: Bool = true) {
     let state = fromPage ? pullRequestDetails[pr.id]?.actionState : quickActionState(of: pr)
+    // Away from the page, what was read may have gone stale since the menu or drop used it.
+    if state == nil, !fromPage { return flash("Couldn't read #\(pr.number) from GitHub") }
     guard let state, performingAction == nil,
       (fromPage ? PRAction.available(state) : PRAction.quick(state)).contains(action)
     else { return }
@@ -461,10 +463,12 @@ final class IslandStore {
   /// doesn't have it.
   private func readQuickActionState(of pr: PullRequest) async -> PRActionState? {
     if let state = quickActionState(of: pr) { return state }
-    if isDemo { return demoDetails(pr.id)?.actionState }
-    guard canRefreshGitHub,
-      let state = try? await githubService.actionStates(of: [pr.id])[pr.id]
-    else { return nil }
+    let read =
+      isDemo
+      ? demoDetails(pr.id)?.actionState
+      : canRefreshGitHub ? try? await githubService.actionStates(of: [pr.id])[pr.id] : nil
+    // Kept, so the change made with it finds it too.
+    guard let state = read else { return nil }
     quickActionStates[pr.id] = .init(state: state, readAt: Date())
     return quickActionState(of: pr)
   }
