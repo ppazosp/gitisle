@@ -1,7 +1,8 @@
 import Foundation
 
-/// Your PRs as branches off each repository's main line: each one forks when it was opened, and
-/// a merged one joins back when it merged.
+/// Your PRs as branches off each repository's main line: each open one forks when it was opened.
+/// Merged ones are kept apart, as points on main where they merged: short-lived and many, a row
+/// each would bury the open ones under curves.
 public enum PRTree {
   public struct Lane: Equatable, Sendable {
     public var pr: PullRequest
@@ -15,20 +16,23 @@ public enum PRTree {
 
   public struct Repo: Equatable, Sendable, Identifiable {
     public var repository: String
+    /// Open PRs, each on its own branch.
     public var lanes: [Lane]
+    /// Merged PRs, oldest merge first, so the latest is drawn on top.
+    public var merged: [PullRequest] = []
     public var id: String { repository }
   }
 
-  /// Each repository's PRs by `author`, in the order their branches are drawn under its main
-  /// line: merged ones nearest, latest merge first, so they join main without crossing the
-  /// others; then open ones, newest first, so a new branch never crosses an older one; each
-  /// stacked PR right under the PR it sits on.
+  /// Each repository's PRs by `author`: open ones in the order their branches are drawn under
+  /// its main line, newest first, so a new branch never crosses an older one, each stacked PR
+  /// right under the PR it sits on; and merged ones apart.
   public static func repos(
     _ sections: [RepoSection], links: [String: PRStacks.Link], author: String
   ) -> [Repo] {
     sections.compactMap { section in
-      let mine = section.pullRequests.filter { $0.author == author }
-      guard !mine.isEmpty else { return nil }
+      let all = section.pullRequests.filter { $0.author == author }
+      guard !all.isEmpty else { return nil }
+      let mine = all.filter { $0.mergedAt == nil }
       let ids = Set(mine.map(\.id))
       func parent(_ pr: PullRequest) -> String? {
         guard pr.state == "OPEN", let id = links[pr.id]?.parent?.id, ids.contains(id) else {
@@ -38,12 +42,7 @@ public enum PRTree {
       }
       func start(_ pr: PullRequest) -> Date { pr.createdAt ?? pr.updatedAt }
       func before(_ a: PullRequest, _ b: PullRequest) -> Bool {
-        switch (a.mergedAt, b.mergedAt) {
-        case (let left?, let right?): return left > right
-        case (.some, nil): return true
-        case (nil, .some): return false
-        case (nil, nil): return (start(a), a.number) > (start(b), b.number)
-        }
+        (start(a), a.number) > (start(b), b.number)
       }
       var lanes: [Lane] = []
       func place(_ pr: PullRequest) {
@@ -55,7 +54,9 @@ public enum PRTree {
         for child in mine.filter({ parent($0) == pr.id }).sorted(by: before) { place(child) }
       }
       for root in mine.filter({ parent($0) == nil }).sorted(by: before) { place(root) }
-      return Repo(repository: section.repository, lanes: lanes)
+      let merged = all.compactMap { pr in pr.mergedAt.map { (pr, $0) } }
+        .sorted { $0.1 < $1.1 }.map(\.0)
+      return Repo(repository: section.repository, lanes: lanes, merged: merged)
     }
   }
 }

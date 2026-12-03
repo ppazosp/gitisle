@@ -21,7 +21,7 @@ struct PRTreeTests {
     return pr
   }
 
-  @Test func mergedNearestMainThenOpenNewestFirstAndOnlyYours() {
+  @Test func openBranchesNewestFirstMergedApartAndOnlyYours() {
     let prs = [
       pr(1, hoursAgo: 90, merged: 30), pr(2, hoursAgo: 50, merged: 3), pr(3, hoursAgo: 20),
       pr(4, hoursAgo: 5), pr(5, hoursAgo: 10, author: "teammate"),
@@ -29,8 +29,9 @@ struct PRTreeTests {
     let repos = PRTree.repos(
       [RepoSection(repository: "o/r", pullRequests: prs)], links: PRStacks.links(prs), author: "me")
     #expect(repos.map(\.repository) == ["o/r"])
-    // Latest merge first, then the newest open branch; a teammate's PR is left out.
-    #expect(repos[0].lanes.map(\.pr.number) == [2, 1, 4, 3])
+    // Open branches newest first; merged PRs apart, oldest merge first; a teammate's left out.
+    #expect(repos[0].lanes.map(\.pr.number) == [4, 3])
+    #expect(repos[0].merged.map(\.number) == [1, 2])
   }
 
   @Test func aStackedPRSitsRightUnderTheOneItIsBuiltOn() {
@@ -52,5 +53,13 @@ struct PRTreeTests {
       PRTree.repos(
         [RepoSection(repository: "o/r", pullRequests: prs)], links: [:], author: "me"
       ).isEmpty)
+  }
+
+  @Test func aRepositoryWithOnlyMergedPRsStillShows() {
+    let prs = [pr(1, hoursAgo: 9, merged: 2)]
+    let repos = PRTree.repos(
+      [RepoSection(repository: "o/r", pullRequests: prs)], links: [:], author: "me")
+    #expect(repos.first?.lanes.isEmpty == true)
+    #expect(repos.first?.merged.map(\.number) == [1])
   }
 }
