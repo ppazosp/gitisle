@@ -685,7 +685,7 @@ struct PRRowFace<Trailing: View>: View {
   var numberLink = false
   var stackLink: PRStacks.Link?
   var hovered = false
-  /// In the list: the state icon sits in a square of its own, which lights up in the state's
+  /// In the list: the state icon sits in a circle of its own, which lights up in the state's
   /// colour when it opens the PR's state menu (`menu`).
   var badge = false
   var menu = false
@@ -695,7 +695,7 @@ struct PRRowFace<Trailing: View>: View {
   var busy = false
   @ViewBuilder let trailing: Trailing
 
-  /// The icon's square, the same on every list row so titles line up. Its highlight stays
+  /// The icon's circle, the same on every list row so titles line up. Its highlight stays
   /// inside it, clear of the row's edge and the title.
   static var badgeWidth: CGFloat { 26 }
 
@@ -715,10 +715,7 @@ struct PRRowFace<Trailing: View>: View {
           }
         }
         .frame(width: Self.badgeWidth, height: Self.badgeWidth)
-        .background(
-          RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(pr.glyphColor.opacity(badgeHighlighted ? 0.22 : 0))
-        )
+        .background(Circle().fill(pr.glyphColor.opacity(badgeHighlighted ? 0.22 : 0)))
         .anchorPreference(key: PRIconBounds.self, value: .bounds) { $0 }
       } else {
         GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
@@ -922,7 +919,9 @@ private struct PRNumberLink: View {
         Color.clear
           .contentShape(Rectangle())
           .frame(width: rect.width, height: rect.height)
-          .offset(x: rect.minX, y: rect.minY)
+          // Placed, not offset: an offset moves what's drawn, but the pointer's hover area
+          // stays at the row's corner, which lit the link up left of the title.
+          .position(x: rect.midX, y: rect.midY)
           .onTapGesture { NSWorkspace.shared.open(url) }
           .onHover { inside in
             withAnimation(.easeOut(duration: 0.1)) { hovered = inside }
