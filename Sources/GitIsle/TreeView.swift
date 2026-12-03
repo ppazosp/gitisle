@@ -141,7 +141,7 @@ private struct GraphLines: View {
   }
 }
 
-/// A PR's row: its number and title, an open PR's checks and state, and how long ago. The row
+/// A PR's row: its number and title, an open PR's checks, and how long ago. The row
 /// opens the PR, and right-clicking it offers what the list's rows do.
 private struct GraphRow: View {
   let row: PRTree.Row
@@ -166,15 +166,9 @@ private struct GraphRow: View {
           .foregroundStyle(.white.opacity(0.4)))
           .font(.system(size: 12.5, weight: isOpen ? .medium : .regular)).lineLimit(1)
         Spacer(minLength: 8)
+        // Only the checks: the line's colour already says the state.
         if isOpen {
-          HStack(spacing: 6) {
-            CheckBadge(pr: pr)
-            // Failed checks already say so in red; the state would only repeat it.
-            if pr.status != .failed {
-              Text(pr.stateLabel.text).foregroundStyle(pr.stateLabel.color)
-            }
-          }
-          .font(.system(size: 11)).lineLimit(1).fixedSize()
+          CheckBadge(pr: pr).font(.system(size: 11)).lineLimit(1).fixedSize()
         }
         Text(Format.age(PRTree.time(pr))).font(.system(size: 11.5)).monospacedDigit()
           .foregroundStyle(.white.opacity(0.4)).frame(width: 30, alignment: .trailing)
