@@ -367,12 +367,18 @@ final class IslandStore {
     let before = (expected: expected[pr.id], read: quickActionStates[pr.id])
     let change = (latestChange[pr.id] ?? 0) + 1
     latestChange[pr.id] = change
-    // The PR moves at once; a merge, which can't be undone, only once GitHub has made it.
-    if action != .merge {
+    // The PR moves at once. A merge, which can't be undone, shows as merging until GitHub has
+    // made it, and as merged only then.
+    if action == .merge {
+      expectMerging(pr)
+    } else {
       expect(action, on: pr)
       quickActionStates[pr.id] = .init(state: state.after(action), readAt: Date())
     }
-    guard !isDemo else { return flash(action.done) }
+    guard !isDemo else {
+      if action == .merge { expect(action, on: pr) }
+      return flash(action.done)
+    }
     changing.insert(pr.id)
     Task { [weak self] in
       guard let self else { return }
@@ -513,8 +519,8 @@ final class IslandStore {
 
   /// Moves a PR to a board column by making the change that leads there, if GitHub allows it.
   /// With what GitHub allows already read, the PR moves at once; otherwise it's read first,
-  /// while the card waits where it was dropped. A merge waits for GitHub: the card goes back
-  /// to its place, spinning, and moves once GitHub has merged it.
+  /// while the card waits where it was dropped. A merge lands in the merging column, spinning,
+  /// and moves to merged once GitHub has made it.
   func move(_ pr: PullRequest, to group: PRGroup) async -> MoveOutcome {
     guard pr.state == "OPEN", pr.boardGroup != group else { return .stays }
     if changing.contains(pr.id) {
@@ -552,6 +558,17 @@ final class IslandStore {
         // The latest change's time: a list read newer than an earlier change but older than
         // this one would show the PR without it.
         since: Date())
+      regroup()
+    }
+  }
+
+  /// A merge asked of GitHub and not yet answered: the PR waits in the merging column.
+  private func expectMerging(_ pr: PullRequest) {
+    var current = shownPullRequests().first { $0.id == pr.id } ?? pr
+    current.mergeRequested = true
+    current.mergingSince = current.mergingSince ?? Date()
+    withAnimation(Motion.snappy) {
+      expected[pr.id] = .init(pr: current, since: Date())
       regroup()
     }
   }

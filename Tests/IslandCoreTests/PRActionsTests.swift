@@ -64,6 +64,21 @@ struct PRActionsTests {
     #expect(PRAction.available(state(canPush: false, canEnable: false)) == [.convertToDraft])
   }
 
+  @Test func aMergeWaitingForGitHubSitsInTheMergingColumn() {
+    let url = URL(string: "https://github.com/o/r/pull/1")!
+    var pr = PullRequest(
+      id: "a", number: 1, repository: "o/r", title: "", url: url, mergeStateStatus: "CLEAN")
+    #expect(pr.boardGroup == .open)
+    pr.mergeRequested = true
+    #expect(pr.isMerging)
+    #expect(pr.boardGroup == .merging)
+    #expect(pr.group == .merging)
+    // Merged once GitHub has made it.
+    let merged = pr.after(.merge, queuePosition: 1)
+    #expect(merged.boardGroup == .merged)
+    #expect(merged.mergeRequested == nil)
+  }
+
   @Test func onlyMergingAsksToConfirm() {
     #expect(PRAction.allCases.filter(\.needsConfirmation) == [.merge])
   }

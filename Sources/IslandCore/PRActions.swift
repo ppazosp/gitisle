@@ -260,6 +260,7 @@ extension PullRequest {
       next.state = "MERGED"
       next.mergedAt = now
       next.queuePosition = nil
+      next.mergeRequested = nil
     }
     return next
   }
