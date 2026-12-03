@@ -21,6 +21,8 @@ struct ActivityView: View {
         ActivityList(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       case .board:
         BoardView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
+      case .tree:
+        TreeView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       }
     }
     // Lay out the new content once. The island animates to that size.
@@ -179,7 +181,7 @@ private struct Notice: View {
   }
 }
 
-private struct ActivityEmptyState: View {
+struct ActivityEmptyState: View {
   let store: IslandStore
 
   var body: some View {
@@ -191,7 +193,7 @@ private struct ActivityEmptyState: View {
             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.58))
         } else {
           HStack(spacing: 8) {
-            GlyphView(glyph: .checkFill, size: 14).foregroundStyle(Palette.open)
+            GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
             Text(emptyMessage)
               .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.7))
           }
@@ -258,7 +260,7 @@ private struct MorePRsRow: View {
 }
 
 /// Summarizes a repository's PR states and toggles its section.
-private struct RepositoryHeader: View {
+struct RepositoryHeader: View {
   let section: RepoSection
   let collapsed: Bool
   let separated: Bool
@@ -610,7 +612,7 @@ private struct StateChipSecondaryClick: NSViewRepresentable {
 /// its state menu offers them, and its share card last. A merge can't be undone, so it opens
 /// the PR's page, where it takes a press and hold; an admin's merge past the merge queue stays
 /// on the page alone.
-private struct PRContextMenu: View {
+struct PRContextMenu: View {
   let pr: PullRequest
   @Environment(IslandStore.self) private var store: IslandStore?
 

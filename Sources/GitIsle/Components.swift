@@ -106,6 +106,13 @@ enum Palette {
   static let popover = Color(white: 0.06)
 }
 
+/// How big a check's filled tick or cross is drawn, wherever it shows: its glyph is padded
+/// inside its frame, where a check ring's stroke reaches past its own, so at 15pt it looks the
+/// size of a 13pt ring.
+enum CheckIcon {
+  static let size: CGFloat = 15
+}
+
 enum Motion {
   /// Shape morphs between compact, banner, and expanded.
   static let morph = Animation.spring(response: 0.24, dampingFraction: 0.85)
@@ -356,17 +363,20 @@ struct CheckBadge: View {
           Text("\(summary.passed)/\(summary.total)").foregroundStyle(.secondary)
         }
         if summary.failed == 0 && summary.pending == 0 {
-          GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+          GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
         } else {
-          CheckRing(summary: summary)
+          // In a frame as wide as the tick's, so both sit on the same centre.
+          CheckRing(summary: summary).frame(width: CheckIcon.size, height: CheckIcon.size)
         }
       }
       .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
       .anchorPreference(key: CheckBadgeBounds.self, value: .bounds) { $0 }
     } else if let checks = pr.checks {
       switch checks {
-      case "SUCCESS": GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
-      case "FAILURE", "ERROR": GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+      case "SUCCESS":
+        GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
+      case "FAILURE", "ERROR":
+        GlyphView(glyph: .failFill, size: CheckIcon.size).foregroundStyle(Palette.failed)
       default: Circle().fill(Palette.merging).frame(width: 7, height: 7).frame(width: 13)
       }
     }

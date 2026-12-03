@@ -1167,7 +1167,7 @@ final class IslandStore {
   @ObservationIgnored private var away = false
   @ObservationIgnored private var systemObservers: [NSObjectProtocol] = []
   enum ActivityLayout: String {
-    case list, board
+    case list, board, tree
   }
 
   /// `idle` blends into the notch; `live` shows work in progress; `banner` announces a change.
@@ -2508,9 +2508,14 @@ final class IslandStore {
         updatedAt: now.addingTimeInterval(-3 * hour), mergedAt: now.addingTimeInterval(-3 * hour),
         author: "maya"),
     ]
+    // When each was opened, so the tree's branches start somewhere.
+    let opened: [String: Double] = [
+      "demo1": 22, "demo2": 46, "demo3": 60, "demo4": 75, "demo5": 100, "demo6": 130,
+    ]
     // Each PR on its own branch; #431 is built on #436's.
     let branched = prs.map { pr in
       var pr = pr
+      pr.createdAt = opened[pr.id].map { now.addingTimeInterval(-$0 * hour) }
       pr.headRefName = "\(pr.author ?? "maya")/\(pr.number)"
       pr.baseRefName = pr.id == "demo2" ? "maya/436" : "main"
       // The same size as their example pages.
