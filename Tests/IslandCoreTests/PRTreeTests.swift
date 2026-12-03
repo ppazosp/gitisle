@@ -7,59 +7,71 @@ struct PRTreeTests {
   private let url = URL(string: "https://github.com/o/r/pull/1")!
   private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+  /// A PR opened `opened` hours ago, merged `merged` hours ago, or else last active `active`.
   private func pr(
-    _ number: Int, hoursAgo: Double, merged: Double? = nil, author: String = "me",
-    base: String = "main"
+    _ number: Int, opened: Double, merged: Double? = nil, active: Double = 0,
+    author: String = "me", base: String = "main"
   ) -> PullRequest {
     var pr = PullRequest(
       id: "PR_\(number)", number: number, repository: "o/r", title: "PR \(number)", url: url,
-      state: merged == nil ? "OPEN" : "MERGED", updatedAt: now, author: author,
-      createdAt: now.addingTimeInterval(-hoursAgo * 3600))
+      state: merged == nil ? "OPEN" : "MERGED", updatedAt: now.addingTimeInterval(-active * 3600),
+      author: author, createdAt: now.addingTimeInterval(-opened * 3600))
     pr.mergedAt = merged.map { now.addingTimeInterval(-$0 * 3600) }
     pr.headRefName = "branch-\(number)"
     pr.baseRefName = base
     return pr
   }
 
-  @Test func openBranchesNewestFirstMergedApartAndOnlyYours() {
-    let prs = [
-      pr(1, hoursAgo: 90, merged: 30), pr(2, hoursAgo: 50, merged: 3), pr(3, hoursAgo: 20),
-      pr(4, hoursAgo: 5), pr(5, hoursAgo: 10, author: "teammate"),
-    ]
-    let repos = PRTree.repos(
-      [RepoSection(repository: "o/r", pullRequests: prs)], links: PRStacks.links(prs), author: "me")
-    #expect(repos.map(\.repository) == ["o/r"])
-    // Open branches newest first; merged PRs apart, oldest merge first; a teammate's left out.
-    #expect(repos[0].lanes.map(\.pr.number) == [4, 3])
-    #expect(repos[0].merged.map(\.number) == [1, 2])
+  private func graph(_ prs: [PullRequest], author: String = "me") -> [PRTree.Repo] {
+    PRTree.repos(
+      [RepoSection(repository: "o/r", pullRequests: prs)], links: PRStacks.links(prs),
+      author: author)
   }
 
-  @Test func aStackedPRSitsRightUnderTheOneItIsBuiltOn() {
-    let bottom = pr(10, hoursAgo: 40)
-    let top = pr(11, hoursAgo: 30, base: "branch-10")
-    let other = pr(12, hoursAgo: 35)
-    let prs = [bottom, top, other]
-    let repos = PRTree.repos(
-      [RepoSection(repository: "o/r", pullRequests: prs)], links: PRStacks.links(prs), author: "me")
-    let lanes = repos[0].lanes
-    #expect(lanes.map(\.pr.number) == [12, 10, 11])
-    #expect(lanes.last?.parentID == "PR_10")
-    #expect(lanes.last?.parentNumber == 10)
+  @Test func rowsAreNewestFirstMergedOnMainOpenOnTheirOwnLine() throws {
+    let prs = [
+      pr(1, opened: 50, merged: 40), pr(2, opened: 30, merged: 10), pr(3, opened: 20, active: 1),
+      pr(9, opened: 5, author: "teammate"),
+    ]
+    let repo = try #require(graph(prs).first)
+    // By merge, or an open PR's latest activity; a teammate's PR is left out.
+    #expect(repo.rows.map(\.pr.number) == [3, 2, 1])
+    #expect(repo.rows.map(\.lane) == [1, 0, 0])
+    #expect(repo.rows[1].fork == nil)
+    // #3 was opened 20h ago, halfway between #2's merge (10h) and #1's (40h): rows 1 and 2.
+    let fork = try #require(repo.rows[0].fork)
+    #expect(abs(fork.position - (1 + 10.0 / 30)) < 0.001)
+    #expect(fork.lane == 0)
+    #expect(repo.lanes == 2)
+  }
+
+  @Test func aLineFreesItsColumnBelowWhereItBranchedOff() throws {
+    // #3 and #4 are open at once and need two columns.
+    let prs = [
+      pr(3, opened: 4, active: 1), pr(4, opened: 6, active: 2), pr(1, opened: 9, merged: 8),
+      pr(2, opened: 40, merged: 30), pr(5, opened: 50, active: 35),
+    ]
+    let repo = try #require(graph(prs).first)
+    #expect(repo.rows.map(\.pr.number) == [3, 4, 1, 2, 5])
+    // #5's dot sits below where #3 and #4 branched off, so it reuses column 1.
+    #expect(repo.rows.map(\.lane) == [1, 2, 0, 0, 1])
+    // Opened before the oldest row: it branches off below the graph.
+    #expect(repo.rows[4].fork?.position == 5)
+  }
+
+  @Test func aStackedPRBranchesOffTheOneItIsBuiltOn() throws {
+    let bottom = pr(10, opened: 40, active: 3)
+    let top = pr(11, opened: 20, active: 1, base: "branch-10")
+    let merged = pr(1, opened: 30, merged: 25)
+    let repo = try #require(graph([bottom, top, merged]).first)
+    #expect(repo.rows.map(\.pr.number) == [11, 10, 1])
+    let fork = try #require(repo.rows[0].fork)
+    #expect(fork.lane == repo.rows[1].lane)
+    #expect(fork.parentNumber == 10)
+    #expect(repo.rows[0].lane != repo.rows[1].lane)
   }
 
   @Test func aRepositoryWithNoneOfYoursIsLeftOut() {
-    let prs = [pr(1, hoursAgo: 2, author: "teammate")]
-    #expect(
-      PRTree.repos(
-        [RepoSection(repository: "o/r", pullRequests: prs)], links: [:], author: "me"
-      ).isEmpty)
-  }
-
-  @Test func aRepositoryWithOnlyMergedPRsStillShows() {
-    let prs = [pr(1, hoursAgo: 9, merged: 2)]
-    let repos = PRTree.repos(
-      [RepoSection(repository: "o/r", pullRequests: prs)], links: [:], author: "me")
-    #expect(repos.first?.lanes.isEmpty == true)
-    #expect(repos.first?.merged.map(\.number) == [1])
+    #expect(graph([pr(1, opened: 2, author: "teammate")]).isEmpty)
   }
 }

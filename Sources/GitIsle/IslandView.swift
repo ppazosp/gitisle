@@ -134,7 +134,7 @@ struct IslandView: View {
     case .expanded:
       let chrome = ExpandedIsland.chromeHeight(metrics, store: store)
       let board =
-        store.activityLayout != .list && !store.showingSettings
+        store.activityLayout == .board && !store.showingSettings
         && !store.showingTour && store.detailsPullRequest == nil
       let details =
         store.detailsPullRequest != nil && !store.showingSettings
@@ -143,10 +143,7 @@ struct IslandView: View {
         store.showingSettings && !store.showingTour
         ? metrics.settingsWidth
         : board
-          // The tree is as wide as a full board, for room along its timeline.
-          ? metrics.boardWidth(
-            columns: store.activityLayout == .tree ? PRGroup.boardOrder.count : store.sections.count
-          )
+          ? metrics.boardWidth(columns: store.sections.count)
           : details ? metrics.detailsWidth : metrics.expandedWidth
       return CGSize(
         width: width + 2 * metrics.ear,
