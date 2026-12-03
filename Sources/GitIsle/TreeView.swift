@@ -241,7 +241,11 @@ private enum TreeMetrics {
   static let rowHeight: CGFloat = 28
   static let laneSpacing: CGFloat = 14
 
-  static func laneX(_ lane: Int) -> CGFloat { 10 + CGFloat(lane) * laneSpacing }
+  /// Main runs under the middle of the repository header's avatar: the header's 10pt side
+  /// padding plus half its 18pt avatar.
+  static let mainX: CGFloat = 19
+
+  static func laneX(_ lane: Int) -> CGFloat { mainX + CGFloat(lane) * laneSpacing }
   static func graphWidth(lanes: Int) -> CGFloat { laneX(max(lanes, 1) - 1) + 12 }
 
   /// A branch line in its PR's state colour, as everywhere in the app: green when open,
