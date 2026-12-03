@@ -26,6 +26,20 @@ struct WhatsNewTour: Equatable {
 
   /// Notes by release. A release without new features to show has none.
   static let releases: [String: [WhatsNewPage]] = [
+    "0.5.1": [
+      WhatsNewPage(
+        title: "Change a PR from the list",
+        text:
+          "Click a PR's icon, or right-click it, to mark it ready, queue it or turn it back into "
+          + "a draft. Merging still asks you to press and hold.",
+        image: "whats-new-list-menu"),
+      WhatsNewPage(
+        title: "Drag cards across the board",
+        text:
+          "Drop a card on another column to make that change on GitHub. It moves at once, and "
+          + "goes back if GitHub says no.",
+        image: "whats-new-board-drag"),
+    ],
     "0.5.0": [
       WhatsNewPage(
         title: "A new icon",
@@ -58,7 +72,7 @@ struct WhatsNewTour: Equatable {
         title: "And lots of polish",
         text: "Small adjustments, fixes and shortcuts all over the island.",
         image: "whats-new-polish"),
-    ]
+    ],
   ]
 
   /// The running version, from the app's Info.plist.
