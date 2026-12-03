@@ -60,7 +60,7 @@ while checks or reviews are pending, **Remove from queue** once queued, and
 you were looking at. GitIsle shows only what GitHub lets you do on that PR.
 
 You can make the same changes without opening the PR. In the list, click an
-open PR's state icon, or right-click it. On the board, drag a card to another
+open PR's state badge, or right-click it. On the board, drag a card to another
 column. A merge still needs a press and hold, so a right-click or a drop on
 **Merged** opens the PR's page with its menu ready. Only a PR's page lets an
 admin merge past the merge queue.
@@ -131,7 +131,7 @@ To uninstall, quit GitIsle (right-click the island), then delete
 | Open the island | Hover the notch for a moment, or click it |
 | Open a live or announced PR | Click the top row or the banner |
 | See a PR's checks, errors, reviews, and files | Click it in Activity; ⌘-click opens GitHub |
-| Mark a PR ready, queue it, or turn it back into a draft | Click its state icon or right-click it in the list, or drag its card to another column on the board |
+| Mark a PR ready, queue it, or turn it back into a draft | Click its state badge or right-click it in the list, or drag its card to another column on the board |
 | Share a merged PR | Right-click it, or use Share on its page, to copy or save a card summarizing its changes |
 | Follow a stack of PRs | Stacked PRs sit together, each "on #N"; a PR's page shows its stack |
 | Open a PR's preview deploy | Click its Preview chip (Vercel, Netlify, Railway, and other hosts that report to GitHub) |
