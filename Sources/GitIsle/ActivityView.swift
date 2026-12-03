@@ -21,6 +21,8 @@ struct ActivityView: View {
         ActivityList(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       case .board:
         BoardView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
+      case .tree:
+        TreeView(store: store, contentHeight: $contentHeight, heightLimit: heightLimit)
       }
     }
     // Lay out the new content once. The island animates to that size.
@@ -179,7 +181,7 @@ private struct Notice: View {
   }
 }
 
-private struct ActivityEmptyState: View {
+struct ActivityEmptyState: View {
   let store: IslandStore
 
   var body: some View {
@@ -610,7 +612,7 @@ private struct StateChipSecondaryClick: NSViewRepresentable {
 /// its state menu offers them, and its share card last. A merge can't be undone, so it opens
 /// the PR's page, where it takes a press and hold; an admin's merge past the merge queue stays
 /// on the page alone.
-private struct PRContextMenu: View {
+struct PRContextMenu: View {
   let pr: PullRequest
   @Environment(IslandStore.self) private var store: IslandStore?
 

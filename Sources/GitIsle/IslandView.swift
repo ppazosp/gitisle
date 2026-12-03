@@ -134,7 +134,7 @@ struct IslandView: View {
     case .expanded:
       let chrome = ExpandedIsland.chromeHeight(metrics, store: store)
       let board =
-        store.activityLayout == .board && !store.showingSettings
+        store.activityLayout != .list && !store.showingSettings
         && !store.showingTour && store.detailsPullRequest == nil
       let details =
         store.detailsPullRequest != nil && !store.showingSettings
@@ -143,7 +143,10 @@ struct IslandView: View {
         store.showingSettings && !store.showingTour
         ? metrics.settingsWidth
         : board
-          ? metrics.boardWidth(columns: store.sections.count)
+          // The tree is as wide as a full board, for room along its timeline.
+          ? metrics.boardWidth(
+            columns: store.activityLayout == .tree ? PRGroup.boardOrder.count : store.sections.count
+          )
           : details ? metrics.detailsWidth : metrics.expandedWidth
       return CGSize(
         width: width + 2 * metrics.ear,
@@ -1269,7 +1272,10 @@ private struct LayoutToggle: View {
   var body: some View {
     HStack(spacing: 0) {
       ForEach(
-        [(IslandStore.ActivityLayout.list, Glyph.list, "List"), (.board, .board, "Board")],
+        [
+          (IslandStore.ActivityLayout.list, Glyph.list, "List"), (.board, .board, "Board"),
+          (.tree, .branch, "Tree"),
+        ],
         id: \.0
       ) { option, glyph, label in
         let selected = option == layout
