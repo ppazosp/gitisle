@@ -60,6 +60,8 @@ struct TreeView: View {
 /// One repository: its name, then its rows over the graph.
 private struct RepoGraph: View {
   let repo: PRTree.Repo
+  /// The row under the pointer, whose dot lights up.
+  @State private var hovered: String?
 
   var body: some View {
     let graphWidth = TreeMetrics.graphWidth(lanes: repo.lanes)
@@ -67,11 +69,19 @@ private struct RepoGraph: View {
       ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
           ForEach(repo.rows, id: \.pr.id) { row in
-            GraphRow(row: row, graphWidth: graphWidth)
+            GraphRow(row: row, graphWidth: graphWidth) { inside in
+              withAnimation(Motion.hover) {
+                if inside {
+                  hovered = row.pr.id
+                } else if hovered == row.pr.id {
+                  hovered = nil
+                }
+              }
+            }
           }
         }
         // Over the rows' hover backgrounds; it only draws in its own column.
-        GraphLines(repo: repo)
+        GraphLines(repo: repo, hovered: hovered)
           .frame(width: graphWidth, height: CGFloat(repo.rows.count) * TreeMetrics.rowHeight)
           .allowsHitTesting(false)
       }
@@ -83,6 +93,7 @@ private struct RepoGraph: View {
 /// The graph's lines and dots for one repository.
 private struct GraphLines: View {
   let repo: PRTree.Repo
+  let hovered: String?
 
   var body: some View {
     Canvas { context, size in
@@ -126,6 +137,13 @@ private struct GraphLines: View {
       // Dots last, over the lines: merged ones filled on main, open ones as rings.
       for (index, row) in rows.enumerated() {
         let center = CGPoint(x: TreeMetrics.laneX(row.lane), y: y(Double(index)))
+        // The hovered row's dot, haloed in its colour.
+        if row.pr.id == hovered {
+          let color = row.fork == nil ? Palette.merged : TreeMetrics.color(row.pr)
+          context.fill(
+            Path(ellipseIn: CGRect(x: center.x - 9, y: center.y - 9, width: 18, height: 18)),
+            with: .color(color.opacity(0.3)))
+        }
         if row.fork == nil {
           context.fill(
             Path(ellipseIn: CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8)),
@@ -146,6 +164,8 @@ private struct GraphLines: View {
 private struct GraphRow: View {
   let row: PRTree.Row
   let graphWidth: CGFloat
+  /// Tells the graph the pointer is on this row, so its dot lights up.
+  var onHover: (Bool) -> Void = { _ in }
   @State private var hovered = false
   @Environment(\.openPullRequest) private var open
 
@@ -183,9 +203,12 @@ private struct GraphRow: View {
     }
     .buttonStyle(PressableStyle())
     .smoothHover($hovered)
+    .onChange(of: hovered) { onHover(hovered) }
     .hint("Open PR")
     .contextMenu { PRContextMenu(pr: pr) }
     .accessibilityLabel("\(pr.title), number \(pr.number), \(pr.stateLabel.text)")
+    // Resting on the checks previews them, as in the list.
+    .prChecksControl(pr)
   }
 }
 

@@ -346,6 +346,9 @@ struct CheckRing: View {
 /// CI state for a PR row, as GitHub shows it: a check, a cross, or progress.
 struct CheckBadge: View {
   let pr: PullRequest
+  /// The filled check and cross: their glyphs are padded inside their frame, where the ring's
+  /// stroke reaches past its own, so they're drawn larger to look the same size.
+  private static let filled: CGFloat = 15
 
   var body: some View {
     if let summary = pr.liveChecks {
@@ -356,7 +359,7 @@ struct CheckBadge: View {
           Text("\(summary.passed)/\(summary.total)").foregroundStyle(.secondary)
         }
         if summary.failed == 0 && summary.pending == 0 {
-          GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+          GlyphView(glyph: .checkFill, size: Self.filled).foregroundStyle(Palette.open)
         } else {
           CheckRing(summary: summary)
         }
@@ -365,8 +368,9 @@ struct CheckBadge: View {
       .anchorPreference(key: CheckBadgeBounds.self, value: .bounds) { $0 }
     } else if let checks = pr.checks {
       switch checks {
-      case "SUCCESS": GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
-      case "FAILURE", "ERROR": GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+      case "SUCCESS": GlyphView(glyph: .checkFill, size: Self.filled).foregroundStyle(Palette.open)
+      case "FAILURE", "ERROR":
+        GlyphView(glyph: .failFill, size: Self.filled).foregroundStyle(Palette.failed)
       default: Circle().fill(Palette.merging).frame(width: 7, height: 7).frame(width: 13)
       }
     }
