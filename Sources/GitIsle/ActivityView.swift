@@ -695,9 +695,10 @@ struct PRRowFace<Trailing: View>: View {
   var busy = false
   @ViewBuilder let trailing: Trailing
 
-  /// The icon's circle, the same on every list row so titles line up. Its highlight stays
-  /// inside it, clear of the row's edge and the title.
-  static var badgeWidth: CGFloat { 26 }
+  /// The icon's circle, the same on every list row so titles line up. As wide as the row's
+  /// side padding is from it, so its highlight sits the same distance from the row's top,
+  /// bottom and side.
+  static var badgeWidth: CGFloat { 30 }
 
   var body: some View {
     HStack(spacing: 10) {
