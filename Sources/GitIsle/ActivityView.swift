@@ -685,18 +685,19 @@ struct PRRowFace<Trailing: View>: View {
   var numberLink = false
   var stackLink: PRStacks.Link?
   var hovered = false
-  /// In the list: the state shows as a badge, as on the PR's page, with a chevron when it
-  /// opens the PR's state menu.
+  /// In the list: the state icon sits in a square of its own, which lights up in the state's
+  /// colour when it opens the PR's state menu (`menu`).
   var badge = false
   var menu = false
-  /// The pointer is on the badge, or its menu is open.
+  /// The pointer is on the icon, or its menu is open.
   var badgeHighlighted = false
   /// GitHub is making a change to the PR's state.
   var busy = false
   @ViewBuilder let trailing: Trailing
 
-  /// Badges with and without a chevron share one width, so titles line up.
-  static var badgeWidth: CGFloat { 48 }
+  /// The icon's square, the same on every list row so titles line up. Its highlight stays
+  /// inside it, clear of the row's edge and the title.
+  static var badgeWidth: CGFloat { 26 }
 
   var body: some View {
     HStack(spacing: 10) {
@@ -704,29 +705,21 @@ struct PRRowFace<Trailing: View>: View {
         StackConnector(depth: min(depth, 3))
       }
       if let pile {
-        StackIcon(pile: pile).frame(width: 18)
-          .padding(.leading, badge ? 8 : 0)
-          .frame(width: badge ? Self.badgeWidth : nil, alignment: .leading)
+        StackIcon(pile: pile).frame(width: badge ? Self.badgeWidth : 18)
       } else if badge {
-        HStack(spacing: 4) {
+        Group {
           if busy {
-            ProgressView().controlSize(.mini).frame(width: 14)
+            ProgressView().controlSize(.mini)
           } else {
-            GlyphView(glyph: pr.glyph, size: 14)
-          }
-          if menu {
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.7)
+            GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
           }
         }
-        .foregroundStyle(pr.glyphColor)
-        // As tall as the title and the line under it.
-        .padding(.horizontal, 8).frame(height: 34)
+        .frame(width: Self.badgeWidth, height: Self.badgeWidth)
         .background(
-          RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(pr.glyphColor.opacity(badgeHighlighted ? 0.26 : 0.14))
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(pr.glyphColor.opacity(badgeHighlighted ? 0.22 : 0))
         )
         .anchorPreference(key: PRIconBounds.self, value: .bounds) { $0 }
-        .frame(width: Self.badgeWidth, alignment: .leading)
       } else {
         GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
           .frame(width: 18)
@@ -764,7 +757,7 @@ struct PRRow: View {
   @State private var hovered = false
   /// The pointer is on the PR's number, its link to GitHub.
   @State private var numberHovered = false
-  /// The pointer is on the state badge, which opens the PR's state menu.
+  /// The pointer is on the state icon, which opens the PR's state menu.
   @State private var iconHovered = false
   @Environment(\.openPullRequest) private var open
   @Environment(\.stackLinks) private var stacks
@@ -847,7 +840,7 @@ struct PRNumberBounds: PreferenceKey {
   }
 }
 
-/// Where a row's state badge is, so its menu can sit over it.
+/// Where a row's state icon is, so its menu can sit over it.
 struct PRIconBounds: PreferenceKey {
   static let defaultValue: Anchor<CGRect>? = nil
   static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
@@ -855,7 +848,7 @@ struct PRIconBounds: PreferenceKey {
   }
 }
 
-/// An open PR's state badge in the list, as a control: it opens the menu the PR's number badge
+/// An open PR's state icon in the list, as a control: it opens the menu the PR's number badge
 /// opens on its page, without the admin's merge past the merge queue, which stays there. It
 /// sits over the icon, above the row's own button, as the number's link does.
 private struct PRStateIconMenu: View {
