@@ -2,6 +2,14 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.5.1](https://github.com/ppazosp/gitisle/compare/v0.5.0...v0.5.1) (2026-12-03)
+
+
+### Features
+
+* a commit graph of your PRs, a third Activity layout beside List and Board ([#114](https://github.com/ppazosp/gitisle/issues/114)) ([abf3a40](https://github.com/ppazosp/gitisle/commit/abf3a40e10bab8b575812ab4ec27ea83a3ebe3f7))
+* change a PR's state from the list and the board ([#112](https://github.com/ppazosp/gitisle/issues/112)) ([9447bbb](https://github.com/ppazosp/gitisle/commit/9447bbb61792929476d79fb93d3e371bbb15eb4a))
+
 ## [0.5.0](https://github.com/ppazosp/gitisle/compare/v0.3.12...v0.5.0) (2026-12-02)
 
 
