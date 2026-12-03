@@ -710,7 +710,7 @@ struct PRRowFace<Trailing: View>: View {
       } else if badge {
         Group {
           if busy {
-            ProgressView().controlSize(.mini)
+            ProgressView().controlSize(.small)
           } else {
             GlyphView(glyph: pr.glyph, size: 15).foregroundStyle(pr.glyphColor)
           }
@@ -1000,7 +1000,7 @@ private struct BoardView: View {
     if let drag {
       let lifted = drag.translation != .zero
       PRCardFace(pr: drag.pr, stackLink: store.stackLinks[drag.pr.id], hovered: true) {
-        if drag.landing { ProgressView().controlSize(.mini) }
+        if drag.landing { ProgressView().controlSize(.small).frame(width: 16, height: 14) }
         if drag.pr.state == "OPEN" { CheckBadge(pr: drag.pr) }
       }
       .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.popover))
@@ -1336,7 +1336,10 @@ private struct PRCard: View {
         pr: pr, pile: pile, numberLink: numberHovered, stackLink: stacks[pr.id],
         hovered: hovered
       ) {
-        if store.isChanging(pr.id) { ProgressView().controlSize(.mini) }
+        if store.isChanging(pr.id) {
+          // Laid out as tall as the line, so the card doesn't grow while it spins.
+          ProgressView().controlSize(.small).frame(width: 16, height: 14)
+        }
         if pr.state == "OPEN" { PreviewChip(pr: pr) }
         if pr.state == "OPEN" { CheckBadge(pr: pr) }
       }
