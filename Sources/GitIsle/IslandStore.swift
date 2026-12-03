@@ -375,9 +375,17 @@ final class IslandStore {
       expect(action, on: pr)
       quickActionStates[pr.id] = .init(state: state.after(action), readAt: Date())
     }
+    // Example data: the change takes a moment, as it does on GitHub.
     guard !isDemo else {
-      if action == .merge { expect(action, on: pr) }
-      return flash(action.done)
+      changing.insert(pr.id)
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(1.5))
+        guard let self else { return }
+        if action == .merge { expect(action, on: pr) }
+        withAnimation(Motion.snappy) { _ = changing.remove(pr.id) }
+        flash(action.done)
+      }
+      return
     }
     changing.insert(pr.id)
     Task { [weak self] in
