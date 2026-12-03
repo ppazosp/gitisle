@@ -265,14 +265,16 @@ private struct CheckLine: View {
       HStack(spacing: 9) {
         Group {
           switch check.outcome {
-          case .failed: GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+          case .failed:
+            GlyphView(glyph: .failFill, size: CheckIcon.size).foregroundStyle(Palette.failed)
           case .running: RunningRing(size: 12)
-          case .passed: GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+          case .passed:
+            GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
           case .skipped:
             Circle().stroke(.white.opacity(0.3), lineWidth: 1.5).frame(width: 11, height: 11)
           }
         }
-        .frame(width: 14)
+        .frame(width: CheckIcon.size)
         Text(check.shortTitle).font(.system(size: 12))
           .foregroundStyle(.white.opacity(check.outcome == .skipped ? 0.45 : 0.9))
           .lineLimit(1).truncationMode(.middle)

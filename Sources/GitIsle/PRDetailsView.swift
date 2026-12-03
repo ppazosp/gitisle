@@ -299,7 +299,7 @@ struct RerunFailedButton: View {
     let failed = checks.count { $0.outcome == .failed }
     if failed > 0 {
       let count = HStack(spacing: 4) {
-        GlyphView(glyph: .failFill, size: 13)
+        GlyphView(glyph: .failFill, size: CheckIcon.size)
         Text("\(failed)").monospacedDigit()
       }
       if Check.failedRunIDs(checks).isEmpty {
@@ -667,7 +667,7 @@ private struct ChecksColumn: View {
           RerunFailedButton(store: store, pr: pr, checks: checks)
           count(checks, .running) { RunningRing(size: 11) }
           count(checks, .passed) {
-            GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+            GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
           }
         }
         .monospacedDigit()
@@ -1063,14 +1063,16 @@ private struct CheckRow: View {
     HStack(spacing: 9) {
       Group {
         switch check.outcome {
-        case .failed: GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+        case .failed:
+          GlyphView(glyph: .failFill, size: CheckIcon.size).foregroundStyle(Palette.failed)
         case .running: RunningRing(size: 12)
-        case .passed: GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+        case .passed:
+          GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
         case .skipped:
           Circle().stroke(.white.opacity(0.3), lineWidth: 1.5).frame(width: 11, height: 11)
         }
       }
-      .frame(width: 14)
+      .frame(width: CheckIcon.size)
       Text(check.shortTitle).font(.system(size: 12))
         .foregroundStyle(.white.opacity(check.outcome == .skipped ? 0.45 : 0.9)).lineLimit(1)
       Spacer(minLength: 8)
@@ -1210,7 +1212,7 @@ private struct FullLogView: View {
         } label: {
           HStack(spacing: 6) {
             Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
-            GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+            GlyphView(glyph: .failFill, size: CheckIcon.size).foregroundStyle(Palette.failed)
             Text(check.shortTitle).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
           }
           .contentShape(Rectangle())
@@ -1546,7 +1548,7 @@ private struct LoadingColumns: View {
           HStack(spacing: 8) {
             if summary.failed > 0 {
               HStack(spacing: 4) {
-                GlyphView(glyph: .failFill, size: 13).foregroundStyle(Palette.failed)
+                GlyphView(glyph: .failFill, size: CheckIcon.size).foregroundStyle(Palette.failed)
                 Text("\(summary.failed)")
               }
             }
@@ -1558,7 +1560,7 @@ private struct LoadingColumns: View {
             }
             if summary.passed > 0 {
               HStack(spacing: 4) {
-                GlyphView(glyph: .checkFill, size: 13).foregroundStyle(Palette.open)
+                GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
                 Text("\(summary.passed)")
               }
             }

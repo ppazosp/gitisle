@@ -193,7 +193,7 @@ struct ActivityEmptyState: View {
             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.58))
         } else {
           HStack(spacing: 8) {
-            GlyphView(glyph: .checkFill, size: 14).foregroundStyle(Palette.open)
+            GlyphView(glyph: .checkFill, size: CheckIcon.size).foregroundStyle(Palette.open)
             Text(emptyMessage)
               .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.7))
           }
