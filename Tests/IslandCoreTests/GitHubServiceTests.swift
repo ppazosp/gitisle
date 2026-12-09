@@ -368,5 +368,6 @@ struct GitHubServiceTests {
     let sent = await fixture.sent
     #expect(sent.count == 1)
     #expect(sent[0].contains("viewerCanUpdate"))
+    #expect(sent[0].contains("viewerCanClose"))
   }
 }

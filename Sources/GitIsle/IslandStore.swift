@@ -349,10 +349,11 @@ final class IslandStore {
   /// read, coming back later, would show the PR as it was in between.
   @ObservationIgnored private var latestChange: [String: Int] = [:]
 
-  /// Changes a PR's state on GitHub: ready for review, draft, auto-merge, the merge queue, or a
-  /// merge. Merging can't be undone, so its menu row only acts once held down (see `PickerRow`).
-  /// Away from the PR's page (`fromPage` false), it goes by the list's read of the PR and never
-  /// merges past a merge queue.
+  /// Changes a PR's state on GitHub: ready for review, draft, auto-merge, the merge queue, a
+  /// merge, or closing it; or reverts a merged PR, which opens a draft PR that undoes it. Merging
+  /// can't be undone, so on the PR's page its menu row only acts once held down (see
+  /// `PickerRow`). Away from the PR's page (`fromPage` false), it goes by the list's read of the
+  /// PR and never merges past a merge queue.
   ///
   /// The change shows at once, in the list and on the board, and what you can do next is
   /// predicted, so the PR can be changed again straight away; GitHub's read replaces the
@@ -369,9 +370,11 @@ final class IslandStore {
     latestChange[pr.id] = change
     // The PR moves at once. A merge, which can't be undone, shows as merging until GitHub has
     // made it, and as merged only then.
+    // A revert leaves this PR as it is: its change is the new PR, which the list shows once
+    // GitHub has opened it.
     if action == .merge {
       expectMerging(pr)
-    } else {
+    } else if action != .revert {
       expect(action, on: pr)
       quickActionStates[pr.id] = .init(state: state.after(action), readAt: Date())
     }
@@ -383,7 +386,7 @@ final class IslandStore {
         guard let self else { return }
         if action == .merge { expect(action, on: pr) }
         withAnimation(Motion.snappy) { _ = changing.remove(pr.id) }
-        flash(action.done)
+        flash(action == .revert ? Self.reverted(pr, by: nil) : action.done)
       }
       return
     }
@@ -391,7 +394,13 @@ final class IslandStore {
     Task { [weak self] in
       guard let self else { return }
       do {
-        try await githubService.perform(action, on: pr, state: state)
+        let opened = try await githubService.perform(action, on: pr, state: state)
+        if action == .revert {
+          withAnimation(Motion.snappy) { _ = changing.remove(pr.id) }
+          flash(Self.reverted(pr, by: opened))
+          await refreshGitHub()
+          return
+        }
         if action == .merge { expect(action, on: pr) }
         // Away from the page, the PR is free again as soon as GitHub has the change.
         if !fromPage { changing.remove(pr.id) }
@@ -444,8 +453,14 @@ final class IslandStore {
     }
   }
 
-  /// What you can do to each open PR, read for all of them in one query, so the list's menus
-  /// and the board have it before they're used.
+  /// The footer's word once a revert's PR is open.
+  static func reverted(_ pr: PullRequest, by number: Int?) -> String {
+    number.map { "Opened #\($0), a draft that reverts #\(pr.number)" }
+      ?? "Opened a draft that reverts #\(pr.number)"
+  }
+
+  /// What you can do to each open or merged PR, read for all of them in one query, so the
+  /// list's menus and the board have it before they're used.
   private(set) var quickActionStates: [String: QuickActionState] = [:]
   @ObservationIgnored private var quickActionStatesReadAt: Date?
   @ObservationIgnored private var quickActionStatesTask: Task<Void, Never>?
@@ -470,24 +485,29 @@ final class IslandStore {
     return state
   }
 
-  /// Reads what you can do to the open PRs, at most every 15 seconds, when one has nothing
-  /// read or what was read is over two minutes old.
+  /// Reads what you can do to the open PRs, and to the merged ones the list shows, which can
+  /// only be reverted, at most every 15 seconds, when one has nothing read or what was read is
+  /// over two minutes old. Merges further back stay unread: they can run to hundreds.
   func refreshQuickActionStates() {
-    let open = (github?.pullRequests ?? []).filter { $0.state == "OPEN" }
-    guard !open.isEmpty, quickActionStatesTask == nil else { return }
+    let shownMerged = Set(
+      repositories.lazy.flatMap(\.pullRequests).filter { $0.state == "MERGED" }.map(\.id))
+    let prs = (github?.pullRequests ?? []).filter {
+      $0.state == "OPEN" || shownMerged.contains($0.id)
+    }
+    guard !prs.isEmpty, quickActionStatesTask == nil else { return }
     let age = quickActionStatesReadAt.map { Date().timeIntervalSince($0) } ?? .infinity
-    guard age > 15, age > 120 || open.contains(where: { quickActionState(of: $0) == nil })
+    guard age > 15, age > 120 || prs.contains(where: { quickActionState(of: $0) == nil })
     else { return }
     quickActionStatesTask = Task { [weak self] in
-      await self?.readQuickActionStates(open)
+      await self?.readQuickActionStates(prs)
       self?.quickActionStatesTask = nil
     }
   }
 
-  private func readQuickActionStates(_ open: [PullRequest]) async {
+  private func readQuickActionStates(_ prs: [PullRequest]) async {
     let now = Date()
     if isDemo {
-      for pr in open {
+      for pr in prs {
         if let state = demoDetails(pr.id)?.actionState {
           quickActionStates[pr.id] = .init(state: state, readAt: now)
         }
@@ -497,7 +517,7 @@ final class IslandStore {
     }
     guard canRefreshGitHub else { return }
     do {
-      let states = try await githubService.actionStates(of: open.map(\.id))
+      let states = try await githubService.actionStates(of: prs.map(\.id))
       quickActionStates = states.mapValues { .init(state: $0, readAt: now) }
       quickActionStatesReadAt = now
       await pace()
@@ -2447,7 +2467,8 @@ final class IslandStore {
         canPush: true, canEnableAutoMerge: !pr.autoMerge, canDisableAutoMerge: pr.autoMerge,
         autoMergeOn: pr.autoMerge, inQueue: pr.queuePosition != nil,
         queueEnabled: pr.queuePosition != nil,
-        mergeStateStatus: pr.checks == "SUCCESS" ? "CLEAN" : "BLOCKED", mergeMethod: "SQUASH"),
+        mergeStateStatus: pr.checks == "SUCCESS" ? "CLEAN" : "BLOCKED", mergeMethod: "SQUASH",
+        isMerged: pr.state == "MERGED", canClose: true),
       fetchedAt: now)
   }
 

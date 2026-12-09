@@ -125,8 +125,9 @@ struct PRDetailsView: View {
 }
 
 /// The PR's number and current state, in the state's colour. When GitHub allows a change, it
-/// opens a menu of the next steps: ready for review, auto-merge, the merge queue, merge, and
-/// back to draft. Merging can't be undone, so its row only merges once held down.
+/// opens a menu of the next steps: ready for review, auto-merge, the merge queue, merge, back to
+/// draft, and closing it; on a merged PR, its revert. Merging can't be undone, so its row only
+/// merges once held down.
 struct PRStateMenu: View {
   let store: IslandStore
   let pr: PullRequest
@@ -197,7 +198,7 @@ struct PRStateMenu: View {
 
   /// The state as GitHub names it, where it says more than the colour does.
   static func stateName(_ state: PRActionState) -> String {
-    if !state.isOpen { return "Closed" }
+    if !state.isOpen { return state.isMerged ? "Merged" : "Closed" }
     if state.isDraft { return "Draft" }
     if state.inQueue { return "In merge queue" }
     if state.autoMergeOn { return "Auto-merge" }
@@ -218,7 +219,7 @@ struct PRStateMenu: View {
         items: actions.map { action in
           Dropdown.Item(
             id: action.rawValue, title: action.label(state: state),
-            glyph: leadsTo(action).glyph, tint: leadsTo(action).color,
+            glyph: look(of: action).glyph, tint: look(of: action).color,
             detail: hold && action.needsConfirmation ? "Hold" : nil,
             holdToConfirm: hold && action.needsConfirmation
           ) {
@@ -228,14 +229,17 @@ struct PRStateMenu: View {
     ]
   }
 
-  /// The state an action moves the PR to, whose colour and icon it takes.
-  static func leadsTo(_ action: PRAction) -> PRGroup {
+  /// The icon and colour of the state an action leads to: for a revert, the draft it opens.
+  static func look(of action: PRAction) -> (glyph: Glyph, color: Color) {
+    let group: PRGroup
     switch action {
-    case .readyForReview, .disableAutoMerge, .dequeue: .open
-    case .convertToDraft: .draft
-    case .enableAutoMerge, .enqueue: .merging
-    case .merge: .merged
+    case .readyForReview, .disableAutoMerge, .dequeue: group = .open
+    case .convertToDraft, .revert: group = .draft
+    case .enableAutoMerge, .enqueue: group = .merging
+    case .merge: group = .merged
+    case .close: return (.closed, Palette.failed)
     }
+    return (group.glyph, group.color)
   }
 }
 

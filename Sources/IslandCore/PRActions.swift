@@ -4,6 +4,8 @@ import Foundation
 public struct PRActionState: Equatable, Sendable {
   public var isOpen: Bool
   public var isDraft: Bool
+  /// Merged, so it can be reverted.
+  public var isMerged: Bool
   /// The commit you are looking at; a merge only goes through if it's still the head.
   public var headOID: String
   /// You can edit the PR: mark it ready, or turn it back into a draft.
@@ -24,15 +26,18 @@ public struct PRActionState: Equatable, Sendable {
   public var inStack: Bool
   /// You may merge past the branch's rules, such as its merge queue, as GitHub's admin merge.
   public var canMergeAsAdmin: Bool
+  /// You may close it: its author can, and so can anyone who can triage the repository.
+  public var canClose: Bool
 
   public init(
     isOpen: Bool, isDraft: Bool, headOID: String, canUpdate: Bool, canPush: Bool,
     canEnableAutoMerge: Bool, canDisableAutoMerge: Bool, autoMergeOn: Bool, inQueue: Bool,
     queueEnabled: Bool, mergeStateStatus: String, mergeMethod: String, inStack: Bool = false,
-    canMergeAsAdmin: Bool = false
+    canMergeAsAdmin: Bool = false, isMerged: Bool = false, canClose: Bool = false
   ) {
     self.isOpen = isOpen
     self.isDraft = isDraft
+    self.isMerged = isMerged
     self.headOID = headOID
     self.canUpdate = canUpdate
     self.canPush = canPush
@@ -45,6 +50,7 @@ public struct PRActionState: Equatable, Sendable {
     self.mergeMethod = mergeMethod
     self.inStack = inStack
     self.canMergeAsAdmin = canMergeAsAdmin
+    self.canClose = canClose
   }
 
   /// GitHub reports auto-merge as allowed on a stacked PR, then refuses it.
@@ -56,7 +62,8 @@ public struct PRActionState: Equatable, Sendable {
 
 /// The changes GitIsle can make to a PR, each one click on GitHub.
 public enum PRAction: String, CaseIterable, Sendable {
-  case readyForReview, convertToDraft, enableAutoMerge, disableAutoMerge, enqueue, dequeue, merge
+  case readyForReview, convertToDraft, enableAutoMerge, disableAutoMerge, enqueue, dequeue, merge,
+    close, revert
 
   /// The action's name on this PR. Merging past a merge queue says so.
   public func label(state: PRActionState) -> String {
@@ -84,6 +91,8 @@ public enum PRAction: String, CaseIterable, Sendable {
       case "REBASE": "Rebase and merge"
       default: "Merge"
       }
+    case .close: "Close pull request"
+    case .revert: "Revert"
     }
   }
 
@@ -97,16 +106,21 @@ public enum PRAction: String, CaseIterable, Sendable {
     case .enqueue: "Added to the merge queue"
     case .dequeue: "Removed from the merge queue"
     case .merge: "Merged"
+    case .close: "Closed"
+    case .revert: "Opened a draft that reverts it"
     }
   }
 
   /// Merging can't be undone, so on the PR's page it takes a press and hold.
   public var needsConfirmation: Bool { self == .merge }
 
-  /// The actions that apply now, the usual next step first.
+  /// The actions that apply now, the usual next step first and closing last. A merged PR can
+  /// be reverted by anyone who can push to its repository, as on GitHub.
   public static func available(_ state: PRActionState) -> [PRAction] {
-    guard state.isOpen else { return [] }
-    if state.isDraft { return state.canUpdate ? [.readyForReview] : [] }
+    guard state.isOpen else { return state.isMerged && state.canPush ? [.revert] : [] }
+    // A PR in the merge queue leaves it before it closes, as it does before turning to draft.
+    let close: [PRAction] = state.canClose && !state.inQueue ? [.close] : []
+    if state.isDraft { return (state.canUpdate ? [.readyForReview] : []) + close }
     var actions: [PRAction] = []
     if state.inQueue {
       if state.canPush { actions.append(.dequeue) }
@@ -126,7 +140,7 @@ public enum PRAction: String, CaseIterable, Sendable {
       if state.autoMergeAllowed && !state.mergeableNow { actions.append(.enableAutoMerge) }
     }
     if state.canUpdate && !state.inQueue { actions.append(.convertToDraft) }
-    return actions
+    return actions + close
   }
 
   /// The changes offered away from the PR's page: on a list row's state menu, its right-click
@@ -198,6 +212,21 @@ public enum PRAction: String, CaseIterable, Sendable {
         }
         """, ["id": id, "method": state.mergeMethod, "head": state.headOID]
       )
+    case .close:
+      return (
+        "mutation($id: ID!) { closePullRequest(input: {pullRequestId: $id}) { clientMutationId } }",
+        ["id": id]
+      )
+    case .revert:
+      // As a draft, as GitHub's own revert button stops to let you write the PR before anyone
+      // is asked to review it. It's marked ready for review from its own menu.
+      return (
+        """
+        mutation($id: ID!) {
+          revertPullRequest(input: {pullRequestId: $id, draft: true}) { revertPullRequest { number url } }
+        }
+        """, ["id": id]
+      )
     }
   }
 }
@@ -226,6 +255,12 @@ extension PRActionState {
       next.autoMergeOn = false
     case .merge:
       next.isOpen = false
+      next.isMerged = true
+    case .close:
+      next.isOpen = false
+    case .revert:
+      // The revert is a PR of its own; this one stays merged.
+      break
     }
     return next
   }
@@ -261,6 +296,13 @@ extension PullRequest {
       next.mergedAt = now
       next.queuePosition = nil
       next.mergeRequested = nil
+    case .close:
+      next.state = "CLOSED"
+      next.queuePosition = nil
+      next.autoMerge = false
+      next.mergingSince = nil
+    case .revert:
+      break
     }
     return next
   }

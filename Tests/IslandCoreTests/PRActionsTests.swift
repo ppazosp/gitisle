@@ -7,13 +7,14 @@ struct PRActionsTests {
   private func state(
     open: Bool = true, draft: Bool = false, canUpdate: Bool = true, canPush: Bool = true,
     canEnable: Bool = true, canDisable: Bool = false, auto: Bool = false, inQueue: Bool = false,
-    queue: Bool = false, merge: String = "CLEAN", stacked: Bool = false, admin: Bool = false
+    queue: Bool = false, merge: String = "CLEAN", stacked: Bool = false, admin: Bool = false,
+    merged: Bool = false, canClose: Bool = false
   ) -> PRActionState {
     PRActionState(
       isOpen: open, isDraft: draft, headOID: "abc123", canUpdate: canUpdate, canPush: canPush,
       canEnableAutoMerge: canEnable, canDisableAutoMerge: canDisable, autoMergeOn: auto,
       inQueue: inQueue, queueEnabled: queue, mergeStateStatus: merge, mergeMethod: "SQUASH",
-      inStack: stacked, canMergeAsAdmin: admin)
+      inStack: stacked, canMergeAsAdmin: admin, isMerged: merged, canClose: canClose)
   }
 
   @Test func anAdminCanMergePastTheQueueBehindTheConfirmation() throws {
@@ -79,6 +80,50 @@ struct PRActionsTests {
     #expect(merged.mergeRequested == nil)
   }
 
+  @Test func anOpenOrDraftPRClosesLastInItsMenu() {
+    #expect(PRAction.available(state(canClose: true)) == [.merge, .convertToDraft, .close])
+    #expect(PRAction.available(state(draft: true, canClose: true)) == [.readyForReview, .close])
+    // Its author can close it without being able to edit the rest.
+    #expect(PRAction.available(state(draft: true, canUpdate: false, canClose: true)) == [.close])
+    // In the merge queue it leaves the queue first, as it does before turning to draft.
+    #expect(PRAction.available(state(inQueue: true, queue: true, canClose: true)) == [.dequeue])
+    // Off the PR's page too, and never as a board drop.
+    #expect(PRAction.quick(state(canClose: true)).last == .close)
+    for group in PRGroup.allCases {
+      #expect(PRAction.move(to: group, state: state(canClose: true)) != .close)
+    }
+    #expect(PRAction.close.label(state: state()) == "Close pull request")
+  }
+
+  @Test func aMergedPRCanBeRevertedByAnyoneWhoCanPush() {
+    let merged = state(open: false, merged: true, canClose: true)
+    #expect(PRAction.available(merged) == [.revert])
+    #expect(PRAction.quick(merged) == [.revert])
+    #expect(PRAction.available(state(open: false, canPush: false, merged: true)).isEmpty)
+    // A closed PR has nothing to revert.
+    #expect(PRAction.available(state(open: false, canClose: true)).isEmpty)
+    for group in PRGroup.allCases { #expect(PRAction.move(to: group, state: merged) == nil) }
+  }
+
+  @Test func closingTakesThePROffTheListAndRevertingLeavesIt() {
+    let url = URL(string: "https://github.com/o/r/pull/1")!
+    var pr = PullRequest(id: "a", number: 1, repository: "o/r", title: "", url: url)
+    pr.autoMerge = true
+    let closed = pr.after(.close, queuePosition: 1)
+    #expect(closed.state == "CLOSED")
+    #expect(closed.group == nil)
+    #expect(closed.autoMerge == false)
+    let next = state(canClose: true).after(.close)
+    #expect(!next.isOpen && !next.isMerged)
+    #expect(PRAction.available(next).isEmpty)
+    // A merge leaves it revertable.
+    #expect(PRAction.available(state().after(.merge)) == [.revert])
+    let merged = PullRequest(
+      id: "b", number: 2, repository: "o/r", title: "", url: url, state: "MERGED")
+    #expect(merged.after(.revert, queuePosition: 1) == merged)
+    #expect(state(open: false, merged: true).after(.revert) == state(open: false, merged: true))
+  }
+
   @Test func onlyMergingAsksToConfirm() {
     #expect(PRAction.allCases.filter(\.needsConfirmation) == [.merge])
   }
@@ -98,6 +143,19 @@ struct PRActionsTests {
     #expect(
       PRAction.dequeue.mutation(pullRequestID: "PR_1", state: s).0.contains(
         "dequeuePullRequest(input: {id: $id})"))
+    let (close, closeVars) = PRAction.close.mutation(pullRequestID: "PR_1", state: s)
+    #expect(close.contains("closePullRequest(input: {pullRequestId: $id})"))
+    #expect(closeVars["id"] as? String == "PR_1")
+    // A revert opens as a draft, and answers with its number.
+    let (revert, revertVars) = PRAction.revert.mutation(pullRequestID: "PR_1", state: s)
+    #expect(revert.contains("revertPullRequest(input: {pullRequestId: $id, draft: true})"))
+    #expect(revert.contains("revertPullRequest { number url }"))
+    #expect(revertVars["id"] as? String == "PR_1")
+    let answer: [String: Any] = [
+      "data": ["revertPullRequest": ["revertPullRequest": ["number": 42, "url": "u"]]]
+    ]
+    #expect(GitHubService.revertNumber(answer) == 42)
+    #expect(GitHubService.revertNumber(["data": ["closePullRequest": NSNull()]]) == nil)
   }
 
   @Test func theActionStateComesFromThePage() {
@@ -113,6 +171,18 @@ struct PRActionsTests {
     #expect(state?.inQueue == false)
     #expect(state?.queueEnabled == true)
     #expect(state.map(PRAction.available) == [.enableAutoMerge, .convertToDraft])
+    #expect(state?.canClose == false)
+    var closable = node
+    closable["viewerCanClose"] = true
+    #expect(
+      GitHubService.actionState(closable).map(PRAction.available) == [
+        .enableAutoMerge, .convertToDraft, .close,
+      ])
+    var merged = node
+    merged["state"] = "MERGED"
+    #expect(GitHubService.actionState(merged)?.isMerged == true)
+    #expect(GitHubService.actionState(merged).map(PRAction.available) == [.revert])
+    #expect(GitHubService.actionState(node)?.isMerged == false)
     var readOnly = node
     readOnly["repository"] = ["viewerPermission": "READ", "viewerDefaultMergeMethod": "MERGE"]
     #expect(GitHubService.actionState(readOnly)?.canPush == false)
