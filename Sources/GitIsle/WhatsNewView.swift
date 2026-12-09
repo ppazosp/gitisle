@@ -26,14 +26,6 @@ struct WhatsNewTour: Equatable {
 
   /// Notes by release. A release without new features to show has none.
   static let releases: [String: [WhatsNewPage]] = [
-    "0.5.3": [
-      WhatsNewPage(
-        title: "Close or revert a PR",
-        text:
-          "Close a draft or open PR from its menu. On a merged PR, Revert opens a draft PR that "
-          + "undoes it.",
-        image: "whats-new-close")
-    ],
     "0.5.1": [
       WhatsNewPage(
         title: "Change a PR from the list",
@@ -122,8 +114,7 @@ struct WhatsNewTour: Equatable {
   static func cover(_ version: String, features: Int) -> WhatsNewPage {
     WhatsNewPage(
       title: "GitIsle \(version) is here",
-      text:
-        "\(features) new \(features == 1 ? "thing" : "things") to show you. Skip whenever you like.",
+      text: "\(features) new things to show you. Skip whenever you like.",
       image: "", cover: version)
   }
 }
