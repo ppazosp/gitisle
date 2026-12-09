@@ -742,6 +742,7 @@ extension GitHubService {
   static let actionStateFields = """
     state isDraft headRefOid mergeStateStatus isMergeQueueEnabled
     viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
+    viewerCanClose
     autoMergeRequest { enabledAt } mergeQueueEntry { id } stack { id }
     repository { viewerPermission viewerDefaultMergeMethod }
     """
@@ -786,12 +787,17 @@ extension GitHubService {
       mergeStateStatus: node["mergeStateStatus"] as? String ?? "UNKNOWN",
       mergeMethod: repository?["viewerDefaultMergeMethod"] as? String ?? "MERGE",
       inStack: node["stack"] is [String: Any],
-      canMergeAsAdmin: node["viewerCanMergeAsAdmin"] as? Bool ?? false)
+      canMergeAsAdmin: node["viewerCanMergeAsAdmin"] as? Bool ?? false,
+      isMerged: state == "MERGED", canClose: node["viewerCanClose"] as? Bool ?? false)
   }
 
   /// Makes one of the changes a PR's page offers, as its button on GitHub does. Some merges go
-  /// through REST's background merge instead (see `restMerge`).
-  public func perform(_ action: PRAction, on pr: PullRequest, state: PRActionState) async throws {
+  /// through REST's background merge instead (see `restMerge`). A revert answers with the
+  /// number of the PR it opened.
+  @discardableResult
+  public func perform(_ action: PRAction, on pr: PullRequest, state: PRActionState) async throws
+    -> Int?
+  {
     if let (path, fields) = Self.restMerge(
       action, repository: pr.repository, number: pr.number, state: state)
     {
@@ -808,10 +814,18 @@ extension GitHubService {
         _ = try await ProcessRunner.run(
           gh, arguments: ["api", "--method", "PUT", path] + arguments)
       }
-      return
+      return nil
     }
     let (query, variables) = action.mutation(pullRequestID: pr.id, state: state)
-    _ = try await request(query: query, variables: variables)
+    let response = try await request(query: query, variables: variables)
+    return Self.revertNumber(response)
+  }
+
+  /// The number of the PR a revert opened, from GitHub's answer.
+  static func revertNumber(_ response: [String: Any]) -> Int? {
+    let data = response["data"] as? [String: Any]
+    let payload = data?["revertPullRequest"] as? [String: Any]
+    return (payload?["revertPullRequest"] as? [String: Any])?["number"] as? Int
   }
 
   /// Adds a comment to a PR's conversation, as you.

@@ -758,7 +758,8 @@ struct PRRow: View {
   @Environment(IslandStore.self) private var store
 
   var body: some View {
-    let hasMenu = pile == nil && pr.state == "OPEN"
+    // A merged PR's menu offers its revert.
+    let hasMenu = pile == nil && ["OPEN", "MERGED"].contains(pr.state)
     Button {
       // ⌘-click opens GitHub, as a link would.
       if NSEvent.modifierFlags.contains(.command) {
@@ -842,8 +843,8 @@ struct PRIconBounds: PreferenceKey {
   }
 }
 
-/// An open PR's state icon in the list, as a control: it opens the menu the PR's number badge
-/// opens on its page, without the admin's merge past the merge queue, which stays there. It
+/// An open or merged PR's state icon in the list, as a control: it opens the menu the PR's
+/// number badge opens on its page, without the admin's merge past the merge queue, which stays there. It
 /// sits over the icon, above the row's own button, as the number's link does.
 private struct PRStateIconMenu: View {
   let pr: PullRequest
@@ -1349,7 +1350,9 @@ private struct PRCard: View {
     }
     .smoothHover($hovered)
     // Read what GitHub allows while the pointer is on the card, before it's picked up.
-    .onChange(of: hovered) { if hovered, pr.state == "OPEN" { store.refreshQuickActionStates() } }
+    .onChange(of: hovered) {
+      if hovered, ["OPEN", "MERGED"].contains(pr.state) { store.refreshQuickActionStates() }
+    }
     .onAppear {
       if store.previewHover == pr.id {
         hovered = true

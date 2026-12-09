@@ -56,11 +56,13 @@ The PR's number badge changes its state, with GitHub's own wording: **Ready for
 review** on a draft, then **Merge** (or **Add to merge queue** where the branch
 uses a merge queue), **Enable auto-merge** (**Merge when ready** with a queue)
 while checks or reviews are pending, **Remove from queue** once queued, and
-**Convert to draft**. A merge needs a press and hold, and only merges the commit
-you were looking at. GitIsle shows only what GitHub lets you do on that PR.
+**Convert to draft**, with **Close pull request** last. A merge needs a press
+and hold, and only merges the commit you were looking at. On a merged PR,
+**Revert** opens a draft PR that undoes it. GitIsle shows only what GitHub lets
+you do on that PR.
 
 You can make the same changes without opening the PR. In the list, click an
-open PR's state icon, or right-click it. On the board, drag a card to another
+open or merged PR's state icon, or right-click it. On the board, drag a card to another
 column. A drop on **Merging** adds the PR to the merge queue, or merges it where
 the branch has no queue. Only a PR's page lets an admin merge past the merge
 queue, with a press and hold.
