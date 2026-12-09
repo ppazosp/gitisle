@@ -2,6 +2,13 @@
 
 Notable changes to GitIsle. Releases follow [semantic versioning](https://semver.org).
 
+## [0.5.3](https://github.com/ppazosp/gitisle/compare/v0.5.2...v0.5.3) (2026-12-09)
+
+
+### Features
+
+* close a draft or open PR, and revert a merged one, from its menu ([#117](https://github.com/ppazosp/gitisle/issues/117)) ([7f1c4d4](https://github.com/ppazosp/gitisle/commit/7f1c4d41942fffc1e40309d602d1625be656c1ba))
+
 ## [0.5.2](https://github.com/ppazosp/gitisle/compare/v0.5.1...v0.5.2) (2026-12-03)
 
 
